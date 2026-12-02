@@ -63,8 +63,16 @@ def start_graphical_login(console, qmp, run, passwords):
     type_keys(qmp, passwords[0].decode("ascii") + "\n")
 
 
-def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords):
+def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords, firefox_digest=None):
     BOOT["login"](console, b"melkor", passwords[0], rb"^[^\n]*\$ ")
+    if firefox_digest:
+        console.send(b"su -")
+        console.expect(rb"^Password: ?", "senha root do laboratório")
+        console.send(passwords[1])
+        console.expect(rb"^[^\n]*# ", "sessão root do laboratório")
+        guest(console, "mkdir /tmp/melkor-firefox-media && mount -t vfat -o ro /dev/vda /tmp/melkor-firefox-media")
+        console.send(b"exit")
+        console.expect(rb"^[^\n]*\$ ", "retorno ao usuário comum")
     try:
         if graphical:
             start_graphical_login(console, qmp, run, passwords)
@@ -109,6 +117,8 @@ def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwo
         if apps:
             if graphical:
                 test_luciole(console, qmp, run)
+            if firefox_digest:
+                test_firefox_layer(console, firefox_digest)
             test_firefox(console, qmp, run, audio)
         if chromium:
             test_chromium(console, qmp, run, audio)
@@ -221,6 +231,24 @@ def test_firefox(console, qmp, run, audio):
         require_audio_stream(console, "firefox(-esr)?")
 
 
+def test_firefox_layer(console, digest):
+    media = "/tmp/melkor-firefox-media"
+    command = f'melkor importar-firefox {media}/firefox.squashfs {{}} "$(cat {media}/VERSAO)"'
+    guest(console, command.format("0" * 64), expected_exit=1)
+    guest(console, 'melkor origem firefox | grep -F /opt/melkor-desktop')
+    guest(console, command.format(digest))
+    page = browser_page(console, "firefox", "Firefox do perfil", audio=False)
+    guest(console, WAYLAND + "melkor executar firefox --headless --screenshot /home/browser/perfil.png " + page +
+          ' > /tmp/melkor-firefox-perfil.log 2>&1 && test -s "$HOME/.local/share/melkor/firefox/perfil.png" '
+          '|| { cat /tmp/melkor-firefox-perfil.log; exit 1; }')
+    guest(console, 'generation=$(melkor geracoes | awk \'$1=="*" {print $2}\'); '
+          'test -n "$generation" && melkor remover firefox && melkor voltar "$generation" && '
+          f'melkor origem firefox | grep -F {digest}')
+    guest(console, WAYLAND + "melkor executar firefox --headless --screenshot /home/browser/retorno.png " + page +
+          ' > /tmp/melkor-firefox-perfil.log 2>&1 && test -s "$HOME/.local/share/melkor/firefox/retorno.png" '
+          '|| { cat /tmp/melkor-firefox-perfil.log; exit 1; }')
+
+
 def test_chromium(console, qmp, run, audio):
     for name, process in (("brave-origin", "brave"), ("blanc", "blanc")):
         page = browser_page(console, name, f"Melkor {name}", audio)
@@ -246,7 +274,7 @@ def test_chromium(console, qmp, run, audio):
             require_audio_stream(console, process)
 
 
-def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwords=(b"melkor",)):
+def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwords=(b"melkor",), firefox_layer=None):
     code, variables = BOOT["find_firmware"](SimpleNamespace(
         ovmf_code=Path(code) if (code := os.environ.get("OVMF_CODE")) else None,
         ovmf_vars=Path(variables) if (variables := os.environ.get("OVMF_VARS")) else None))
@@ -257,6 +285,14 @@ def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwo
     qemu = os.environ.get("QEMU_SYSTEM") or shutil.which("qemu-system-x86_64", path=BOOT["SYSTEM_PATH"])
     if not qemu:
         raise RuntimeError("QEMU não está no PATH.")
+    firefox_digest = None
+    if firefox_layer:
+        firefox_digest = BOOT["file_digest"](firefox_layer)
+        media = run / "firefox.img"
+        size = (firefox_layer.stat().st_size + 1023) // 1024 + 65536
+        subprocess.run(["mkfs.vfat", "-C", media, str(size)], check=True)
+        subprocess.run(["mcopy", "-i", media, firefox_layer, "::/firefox.squashfs"], check=True)
+        subprocess.run(["mcopy", "-i", media, firefox_layer.with_name("VERSAO"), "::/VERSAO"], check=True)
     accel = "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg"
     with tempfile.TemporaryDirectory(prefix="melkor-qmp-") as runtime:
         monitor = Path(runtime) / "qmp.sock"
@@ -271,6 +307,8 @@ def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwo
                    "-drive", drive(disk, "if=none,id=melkor"),
                    "-device", "nvme,drive=melkor,serial=melkor-desktop,bootindex=1",
                    "-vga", "std", "-device", "virtio-tablet-pci"]
+        if firefox_layer:
+            command += ["-drive", drive(media, "if=none,id=perfil,readonly=on"), "-device", "virtio-blk-pci,drive=perfil"]
         if audio:
             command += ["-audiodev", f"wav,id=audio,path={run / 'audio.wav'}",
                         "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=audio"]
@@ -301,7 +339,7 @@ def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwo
                         time.sleep(5)
                         qmp("screendump", filename=str(run / "00-boot.ppm"))
                         with BOOT["serial_console"](vm, log, 120) as console:
-                            desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords)
+                            desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords, firefox_digest)
                         qmp("quit")
                         vm.wait(timeout=10)
             finally:
@@ -336,14 +374,21 @@ def main():
     parser.add_argument("--umbriel", action="store_true")
     parser.add_argument("--audio", action="store_true")
     parser.add_argument("--graphical-login", action="store_true")
+    parser.add_argument("--firefox-layer", type=Path)
+    parser.add_argument("--root-password-file", type=Path)
     args = parser.parse_args()
     if args.audio and not args.apps:
         parser.error("--audio requer --apps.")
+    passwords = (b"melkor",)
+    if args.firefox_layer:
+        if not args.apps or not args.root_password_file:
+            parser.error("--firefox-layer requer --apps e --root-password-file.")
+        passwords += (args.root_password_file.read_bytes().strip(),)
     args.log_dir.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="desktop-", dir=args.log_dir)).resolve()
     print(f"Evidências em {run}", flush=True)
     umbriel = args.umbriel or args.graphical_login
-    run_test(args.image, run, args.apps, args.chromium, umbriel, args.audio, args.graphical_login)
+    run_test(args.image, run, args.apps, args.chromium, umbriel, args.audio, args.graphical_login, passwords, args.firefox_layer)
     tested = "Alacritty com Nushell e Firefox ESR" if args.apps else "foot"
     if args.graphical_login and args.apps:
         tested += ", Luciole via atalho e D-Bus"

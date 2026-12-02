@@ -15,13 +15,13 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 
-def sign(build, bundle, keyring, key, url, days, desktop=False):
+def sign(build, bundle, keyring, key, url, days, desktop=False, host_bin=None):
     source = urlsplit(url)
     if source.scheme != "https" or not source.hostname or source.username is not None:
         raise ValueError("Informe a URL HTTPS do bundle sem credenciais.")
     if days < 1:
         raise ValueError("Informe a validade do manifesto em dias.")
-    host = build / "host/bin"
+    host = host_bin or build / "host/bin"
     target = "melkor-pc-limine-x86_64"
     with TemporaryDirectory(prefix="melkor-channel-") as directory:
         work = Path(directory)
@@ -61,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("--host-bin", type=Path, help="Diretório de ferramentas confiáveis de assinatura.")
     parser.add_argument("--keyring", required=True, type=Path)
     parser.add_argument("--key", required=True, type=Path)
     parser.add_argument("--url", required=True)
@@ -69,7 +70,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
-        document = sign(args.build, args.bundle, args.keyring, args.key, args.url, args.days, args.desktop)
+        document = sign(args.build, args.bundle, args.keyring, args.key, args.url, args.days, args.desktop, args.host_bin)
         with TemporaryDirectory(prefix=".channel-", dir=args.output.parent) as directory:
             candidate = Path(directory) / args.output.name
             candidate.write_text(document + "\n", encoding="utf-8")

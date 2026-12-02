@@ -18,7 +18,7 @@ func main() {
 }
 
 func run(args []string, replace func(string, []string, []string) error) error {
-	const usage = "Uso: melkor instalar <nome> | melkor atualizar | melkor importar | melkor executar <nome> [argumentos] | melkor remover <nome> | melkor geracoes | melkor voltar <geração> | melkor shell [argumentos] | melkor catalogo | melkor receita"
+	const usage = "Uso: melkor instalar <nome> | melkor atualizar | melkor importar | melkor importar-firefox | melkor origem firefox | melkor executar <nome> [argumentos] | melkor remover <nome> | melkor geracoes | melkor voltar <geração> | melkor shell [argumentos] | melkor catalogo | melkor receita"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println(usage)
 		return nil
@@ -38,6 +38,12 @@ func run(args []string, replace func(string, []string, []string) error) error {
 		}
 	case "importar":
 		return importPackage(profile, args[1:], packageOutput)
+	case "importar-firefox":
+		return importFirefox(profile, args[1:], prepareFirefox)
+	case "origem":
+		if len(args) == 2 && args[1] == "firefox" {
+			return firefoxOrigin(profile, os.Stdout)
+		}
 	case "executar":
 		if len(args) >= 2 {
 			return runPackage(profile, args[1], args[2:], replace)

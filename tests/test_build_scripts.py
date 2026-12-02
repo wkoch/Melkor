@@ -193,6 +193,14 @@ source "$script" "$@"
         self.assertIn("não ativou BR2_DOWNLOAD_FORCE_CHECK_HASHES", text)
         self.assertFalse(any("show-info" in command for command in self.commands()))
 
+    def test_build_pode_reaproveitar_objetos_mantendo_saida_nova(self):
+        cache = self.out / "ccache"
+        self.run_script(self.scripts / "build-image.sh", "out/ccache-build", "m0", MELKOR_CCACHE_DIR=str(cache))
+        for target in ("olddefconfig", "ccache-stats"):
+            self.assertTrue(any(f"BR2_CCACHE_DIR={cache}" in command and command[-1] == target
+                                for command in self.commands()))
+        self.assertEqual((self.out / "ccache-build/ccache.txt").read_text(), "Hits: 0\n")
+
     def test_build_minimo_mantem_a_rede_e_rejeita_camadas_graficas(self):
         script = self.scripts / "build-image.sh"
         minimal = {"MELKOR_PC_MINIMAL": "1"}

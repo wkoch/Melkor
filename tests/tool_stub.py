@@ -41,6 +41,10 @@ elif tool == "make":
                 sys.exit(1)
     elif args[-1] == "show-info":
         print('{"mock":"manifesto"}')
+    elif args[-1] == "olddefconfig":
+        assert "BR2_CCACHE=y\n" in (build / ".config").read_text()
+    elif args[-1] == "ccache-stats":
+        print("Hits: 0")
     else:
         (build / "images").mkdir()
         board = (build / "board").read_text()

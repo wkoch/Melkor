@@ -263,6 +263,9 @@ func runPackage(profile, name string, args []string, replace func(string, []stri
 	if err != nil {
 		return err
 	}
+	if name == "firefox" && packages[name].FirefoxSHA != "" {
+		return runFirefox(profile, packages[name].FirefoxSHA, args, replace)
+	}
 	app := packages[name].Binary
 	if app == nil || !validPackageImage(app.Image) || !validPackageEntry(app.Entry) {
 		return fmt.Errorf("pacote importado indisponível no perfil: %s", name)

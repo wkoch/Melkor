@@ -4,7 +4,7 @@ set -eu
 browser=${0##*/}
 case "$browser" in
     melkor-firefox)
-        runtime=/opt/melkor-desktop
+        runtime=${MELKOR_FIREFOX_RUNTIME:-/opt/melkor-desktop}
         program=/usr/bin/firefox-esr
         ;;
     melkor-brave-origin|melkor-blanc)

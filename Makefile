@@ -32,6 +32,7 @@ check-env:
 image:
 	$(BUILD_ENV) env MELKOR_RAUC_KEYRING="$(MELKOR_RAUC_KEYRING)" MELKOR_LAB_ROOT_HASH_FILE="$(MELKOR_LAB_ROOT_HASH_FILE)" \
 		MELKOR_CHANNEL_PUBLIC_KEY="$(MELKOR_CHANNEL_PUBLIC_KEY)" MELKOR_CORE_REVISION="$(MELKOR_CORE_REVISION)" \
+		MELKOR_CCACHE_DIR="$(MELKOR_CCACHE_DIR)" \
 		MELKOR_PC_MINIMAL="$(MELKOR_PC_MINIMAL)" \
 		MELKOR_PC_DESKTOP_LAYER="$(MELKOR_PC_DESKTOP_LAYER)" \
 		MELKOR_PC_CHROMIUM_LAYER="$(MELKOR_PC_CHROMIUM_LAYER)" \
@@ -130,7 +131,8 @@ test-pc-desktop:
 	$(BUILD_ENV) python3 tests/pc_desktop_vm.py "$(OUT)/melkor-pc.img" --log-dir "$(OUT)/desktop-tests" \
 		$(if $(filter 1,$(PC_DESKTOP_APPS)),--apps) $(if $(filter 1,$(PC_DESKTOP_CHROMIUM)),--chromium) \
 		$(if $(filter 1,$(PC_DESKTOP_UMBRIEL)),--umbriel) $(if $(filter 1,$(PC_DESKTOP_AUDIO)),--audio) \
-		$(if $(filter 1,$(PC_DESKTOP_LOGIN)),--graphical-login)
+		$(if $(filter 1,$(PC_DESKTOP_LOGIN)),--graphical-login) \
+		$(if $(PC_FIREFOX_LAYER),--firefox-layer "$(PC_FIREFOX_LAYER)" --root-password-file "$(ROOT_PASSWORD_FILE)")
 
 tools:
 	mkdir -p out/tools

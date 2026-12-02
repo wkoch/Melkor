@@ -19,6 +19,10 @@ on:
         description: Revisão do Desktop que será entregue como atualização
         type: string
         default: '2'
+      cache_compilador:
+        description: Experimentar ccache no Buildroot do Desktop
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -134,3 +138,4 @@ jobs:
       desktop_apenas: ${{ inputs.alvo == 'desktop' }}
       revisao_core: ${{ inputs.revisao_core }}
       revisao_desktop: ${{ inputs.revisao_desktop }}
+      cache_compilador: ${{ inputs.cache_compilador }}

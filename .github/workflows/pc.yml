@@ -12,6 +12,9 @@ on:
       revisao_desktop:
         type: string
         required: true
+      cache_compilador:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
@@ -140,6 +143,8 @@ jobs:
     timeout-minutes: 240
     env:
       MELKOR_CORE_REVISION: ${{ inputs.revisao_desktop }}
+      MELKOR_CCACHE_DIR: ${{ inputs.cache_compilador && format('{0}/out/ccache', github.workspace) || '' }}
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,6 +152,13 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           alvo: pc-desktop
+      - name: Restaurar objetos do compilador
+        if: inputs.cache_compilador
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/ccache
+          key: ccache-ubuntu24.04-pc-desktop-${{ hashFiles('scripts/build-image.sh', 'core/**', 'apps/**') }}
+          restore-keys: ccache-ubuntu24.04-pc-desktop-
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
         with:
           go-version-file: apps/go.mod
@@ -184,12 +196,38 @@ jobs:
             MELKOR_PC_CHROMIUM_LAYER="$PWD/out/camadas/chromium.tar.gz" \
             MELKOR_PC_SESSION_LAYER="$PWD/out/camadas/sessao.tar.gz"
           bash .github/scripts/verificar-pc.sh out/pc-desktop "$MELKOR_CORE_REVISION"
+      - name: Empacotar o runtime experimental do Firefox
+        run: |
+          runtime=$(mktemp -d)
+          trap 'rm -rf -- "$runtime"' EXIT
+          tar --no-same-owner -xzf out/camadas/desktop.tar.gz -C "$runtime"
+          install -Dm644 core/board/pc/rootfs-overlay/etc/xdg/melkor/firefox-policies.json \
+            "$runtime/usr/lib/firefox-esr/distribution/policies.json"
+          mkdir -p out/firefox
+          out/pc-desktop/build/host/bin/mksquashfs "$runtime" out/firefox/firefox.squashfs \
+            -noappend -no-xattrs -all-root -mkfs-time 0 -all-time 0 -processors 4
+          sed -nE 's/^.* firefox-esr-([0-9].*)\.apk$/\1/p' apps/desktop/alpine-3.24.lock > out/firefox/VERSAO
+          grep -Ex '[0-9]+[a-zA-Z0-9.+_-]*' out/firefox/VERSAO
+          cp out/pc-desktop/COMMIT out/firefox/
+          (cd out/firefox && sha256sum firefox.squashfs VERSAO > SHA256SUMS)
       - name: Testar login, sessão, navegadores e áudio em QEMU
         run: |
-          make pc-disk OUT=out/pc-desktop
+          umask 077
+          lab=$(mktemp -d)
+          trap 'rm -rf -- "$lab"' EXIT
+          openssl rand -hex 16 > "$lab/root-password"
+          {
+            printf 'root:'
+            openssl passwd -6 -stdin < "$lab/root-password"
+            printf 'melkor:'
+            printf 'melkor\n' | openssl passwd -6 -stdin
+          } > "$lab/credenciais"
+          make pc-disk OUT=out/pc-desktop PC_CREDENTIALS="$lab/credenciais"
           make test-pc-desktop OUT=out/pc-desktop PC_DESKTOP_APPS=1 PC_DESKTOP_CHROMIUM=1 \
-            PC_DESKTOP_AUDIO=1 PC_DESKTOP_LOGIN=1
+            PC_DESKTOP_AUDIO=1 PC_DESKTOP_LOGIN=1 PC_FIREFOX_LAYER="$PWD/out/firefox/firefox.squashfs" \
+            ROOT_PASSWORD_FILE="$lab/root-password"
           (cd out/pc-desktop/build/images && sha256sum -c ../../SHA256SUMS)
+          (cd out/firefox && sha256sum -c SHA256SUMS)
       - name: Guardar camadas da imagem validada
         if: steps.camadas.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -211,6 +249,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      - name: Guardar o runtime do Firefox testado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-firefox-testado
+          path: out/firefox/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       - name: Guardar evidências do Desktop
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -218,6 +264,7 @@ jobs:
           name: melkor-pc-desktop-evidencias
           path: |
             out/pc-desktop/build.log
+            out/pc-desktop/ccache.txt
             out/pc-desktop/desktop-tests/*/result.json
             out/pc-desktop/desktop-tests/*/serial*.log
             out/medicoes/*.csv

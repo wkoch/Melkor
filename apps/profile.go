@@ -13,12 +13,13 @@ import (
 )
 
 type installed struct {
-	Version string         `json:"version"`
-	Recipe  string         `json:"recipe_sha256,omitempty"`
-	Catalog string         `json:"catalogo,omitempty"`
-	Files   []string       `json:"files"`
-	Config  []string       `json:"config,omitempty"`
-	Binary  *binaryPackage `json:"pacote,omitempty"`
+	Version    string         `json:"version"`
+	Recipe     string         `json:"recipe_sha256,omitempty"`
+	Catalog    string         `json:"catalogo,omitempty"`
+	Files      []string       `json:"files"`
+	Config     []string       `json:"config,omitempty"`
+	Binary     *binaryPackage `json:"pacote,omitempty"`
+	FirefoxSHA string         `json:"firefox_sha256,omitempty"`
 }
 
 type profileActions map[string]func(string) error
@@ -29,7 +30,7 @@ func update(profile, requested string, build func(string, recipe, string) error)
 		if requested == "" {
 			names = make([]string, 0, len(packages))
 			for name, app := range packages {
-				if app.Binary == nil {
+				if app.Binary == nil && app.FirefoxSHA == "" {
 					names = append(names, name)
 				}
 			}
@@ -41,7 +42,7 @@ func update(profile, requested string, build func(string, recipe, string) error)
 			return nil, err
 		}
 		for _, name := range names {
-			if packages[name].Binary != nil {
+			if packages[name].Binary != nil || packages[name].FirefoxSHA != "" {
 				return nil, fmt.Errorf("%s já está instalado como pacote importado", name)
 			}
 			app, catalogRef, err := resolveRecipe(profile, name, catalog)
