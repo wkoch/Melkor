@@ -1,0 +1,30 @@
+name: Preparar build de imagem
+description: Instala ferramentas do host e restaura fontes verificadas pelo Buildroot
+inputs:
+  alvo:
+    description: Identificador do alvo no cache
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Liberar espaço no SSD do runner
+      if: runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        df -h .
+        sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet
+        df -h .
+    - name: Instalar ferramentas do host
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --no-install-recommends -y \
+          bc binutils bison build-essential ca-certificates cpio diffutils dosfstools \
+          e2fsprogs file flex gawk git gzip libatomic1 libncurses-dev m4 make mtools \
+          openssl ovmf patch perl python3 qemu-system-x86 rsync tar unzip util-linux wget xz-utils
+    - name: Restaurar fontes do Buildroot
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: out/dl
+        key: fontes-linux-${{ inputs.alvo }}-${{ hashFiles('scripts/build-image.sh', 'core/configs/**', 'core/package/**', 'core/patches/**') }}
+        restore-keys: fontes-linux-${{ inputs.alvo }}-

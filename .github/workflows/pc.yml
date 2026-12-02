@@ -1,0 +1,224 @@
+name: Imagens do PC
+
+on:
+  workflow_call:
+    inputs:
+      desktop_apenas:
+        type: boolean
+        required: true
+      revisao_core:
+        type: string
+        required: true
+      revisao_desktop:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  MELKOR_RAUC_KEYRING: ${{ github.workspace }}/core/board/pc/keys/rauc.pem
+  MELKOR_CHANNEL_PUBLIC_KEY: ${{ github.workspace }}/core/board/pc/keys/channel.pem
+
+jobs:
+  revisoes:
+    name: Validar revisões
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Conferir ordem e limites
+        env:
+          CORE: ${{ inputs.revisao_core }}
+          DESKTOP: ${{ inputs.revisao_desktop }}
+        run: |
+          if [[ ! $CORE =~ ^[1-9][0-9]{0,9}$ || ! $DESKTOP =~ ^[1-9][0-9]{0,9}$ ]] ||
+            (( CORE >= DESKTOP || DESKTOP > 4294967295 )); then
+            echo 'Informe revisões positivas no intervalo uint32, com o Desktop acima da base.' >&2
+            exit 1
+          fi
+
+  core:
+    name: Construir PC Core
+    needs: revisoes
+    if: ${{ !inputs.desktop_apenas }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      MELKOR_CORE_REVISION: ${{ inputs.revisao_core }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-build
+        with:
+          alvo: pc-core
+      - name: Construir e verificar PC Core
+        run: |
+          bash .github/scripts/medir-build.sh out/medicoes/pc-core.csv make image BOARD=pc OUT=out/pc-core
+          bash .github/scripts/verificar-pc.sh out/pc-core "$MELKOR_CORE_REVISION"
+      - name: Guardar o PC Core para uso no instalador
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-core-candidato
+          path: |
+            out/pc-core/SHA256SUMS
+            out/pc-core/COMMIT
+            out/pc-core/packages.json
+            out/pc-core/toolchain.txt
+            out/pc-core/build/images/rootfs.squashfs
+            out/pc-core/build/images/bzImage
+            out/pc-core/build/images/efi-part/EFI/BOOT/bootx64.efi
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Guardar evidências do build
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-core-evidencias
+          path: |
+            out/pc-core/build.log
+            out/medicoes/pc-core.csv
+          retention-days: 7
+
+  instalador:
+    name: Construir e testar a ISO do instalador
+    needs: core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-build
+        with:
+          alvo: installer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: melkor-pc-core-candidato
+          path: out/pc-core
+      - name: Montar a ISO com o PC Core da candidata
+        run: |
+          test "$(git rev-parse HEAD)" = "$(cat out/pc-core/COMMIT)"
+          (cd out/pc-core/build/images && sha256sum -c ../../SHA256SUMS)
+          bash .github/scripts/medir-build.sh out/medicoes/installer.csv make image BOARD=installer OUT=out/installer
+          make installer-iso PC_OUT=out/pc-core OUT=out/installer
+          (cd out/installer && sha256sum melkor-installer.iso > ISO.SHA256SUMS)
+      - name: Instalar em NVMe virtual e iniciar pelos slots A e B
+        env:
+          QEMU_ACCEL: tcg
+        run: |
+          make test-installer OUT=out/installer
+          (cd out/installer && sha256sum -c ISO.SHA256SUMS)
+          mkdir -p out/iso
+          cp out/installer/melkor-installer.iso out/iso/
+          cp out/pc-core/COMMIT out/iso/
+          cp out/installer/ISO.SHA256SUMS out/iso/SHA256SUMS
+      - name: Guardar a ISO testada
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-instalador-testado
+          path: out/iso/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Guardar evidências da instalação
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-instalador-evidencias
+          path: |
+            out/installer/build.log
+            out/installer/tests/*/result.json
+            out/installer/tests/*/serial*.log
+            out/medicoes/installer.csv
+          retention-days: 7
+
+  desktop:
+    name: Construir e testar PC Desktop
+    needs: revisoes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      MELKOR_CORE_REVISION: ${{ inputs.revisao_desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-build
+        with:
+          alvo: pc-desktop
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: apps/go.mod
+          cache: false
+      - name: Preparar Podman
+        run: |
+          command -v podman || sudo apt-get install --no-install-recommends -y podman
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+      - name: Restaurar camadas prontas do Desktop
+        id: camadas
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/camadas
+          key: camadas-linux-amd64-${{ hashFiles('scripts/pc-desktop-layer.py', 'apps/desktop/**', 'Makefile') }}
+      - name: Restaurar downloads do Desktop
+        if: steps.camadas.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/cache/pc-desktop
+          key: pacotes-desktop-linux-amd64-${{ hashFiles('apps/desktop/*.lock') }}
+          restore-keys: pacotes-desktop-linux-amd64-
+      - name: Montar camadas do Desktop
+        if: steps.camadas.outputs.cache-hit != 'true'
+        run: |
+          bash .github/scripts/medir-build.sh out/medicoes/camadas.csv \
+            make pc-desktop-layer pc-chromium-layer pc-session-layer \
+              PC_DESKTOP_LAYER=out/camadas/desktop.tar.gz PC_CHROMIUM_LAYER=out/camadas/chromium.tar.gz \
+              PC_SESSION_LAYER=out/camadas/sessao.tar.gz
+          (cd out/camadas && sha256sum desktop.tar.gz chromium.tar.gz sessao.tar.gz > SHA256SUMS)
+      - name: Construir e verificar PC Desktop
+        run: |
+          (cd out/camadas && sha256sum -c SHA256SUMS)
+          bash .github/scripts/medir-build.sh out/medicoes/pc-desktop.csv make image BOARD=pc OUT=out/pc-desktop \
+            MELKOR_PC_DESKTOP_LAYER="$PWD/out/camadas/desktop.tar.gz" \
+            MELKOR_PC_CHROMIUM_LAYER="$PWD/out/camadas/chromium.tar.gz" \
+            MELKOR_PC_SESSION_LAYER="$PWD/out/camadas/sessao.tar.gz"
+          bash .github/scripts/verificar-pc.sh out/pc-desktop "$MELKOR_CORE_REVISION"
+      - name: Testar login, sessão, navegadores e áudio em QEMU
+        run: |
+          make pc-disk OUT=out/pc-desktop
+          make test-pc-desktop OUT=out/pc-desktop PC_DESKTOP_APPS=1 PC_DESKTOP_CHROMIUM=1 \
+            PC_DESKTOP_AUDIO=1 PC_DESKTOP_LOGIN=1
+          (cd out/pc-desktop/build/images && sha256sum -c ../../SHA256SUMS)
+      - name: Guardar camadas da imagem validada
+        if: steps.camadas.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/camadas
+          key: ${{ steps.camadas.outputs.cache-primary-key }}
+      - name: Preparar os arquivos testados para assinatura
+        run: |
+          mkdir -p out/desktop/images
+          cp out/pc-desktop/{COMMIT,packages.json,toolchain.txt} out/desktop/
+          cp out/camadas/SHA256SUMS out/desktop/CAMADAS.SHA256SUMS
+          cp out/pc-desktop/build/images/rootfs.squashfs out/desktop/images/
+          awk '$2 == "rootfs.squashfs" {print $1 "  images/" $2}' out/pc-desktop/SHA256SUMS > out/desktop/SHA256SUMS
+      - name: Guardar o SquashFS testado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-desktop-testado
+          path: out/desktop/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Guardar evidências do Desktop
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-desktop-evidencias
+          path: |
+            out/pc-desktop/build.log
+            out/pc-desktop/desktop-tests/*/result.json
+            out/pc-desktop/desktop-tests/*/serial*.log
+            out/medicoes/*.csv
+          retention-days: 7

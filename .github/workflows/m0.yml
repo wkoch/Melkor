@@ -5,11 +5,48 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      alvo:
+        description: Imagens a construir
+        type: choice
+        options: [boot, pc, desktop]
+        default: boot
+      revisao_core:
+        description: Revisão da base que entra no instalador
+        type: string
+        default: '1'
+      revisao_desktop:
+        description: Revisão do Desktop que será entregue como atualização
+        type: string
+        default: '2'
 
 permissions:
   contents: read
 
 jobs:
+  entradas:
+    name: Identificar mudanças nas imagens
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      imagens: ${{ steps.diff.outputs.imagens }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conferir as entradas de build e boot
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          imagens=true
+          if git cat-file -e "${BASE}^{commit}" 2>/dev/null &&
+            git diff --quiet "$BASE" HEAD -- Makefile core/ apps/ scripts/ tests/ .github/; then
+            imagens=false
+          fi
+          printf 'imagens=%s\n' "$imagens" >> "$GITHUB_OUTPUT"
+
   cobertura:
     name: Testes e cobertura
     runs-on: ubuntu-24.04
@@ -30,29 +67,21 @@ jobs:
 
   boot-uefi:
     name: Build e boot UEFI (${{ matrix.board }})
+    needs: entradas
+    if: ${{ !cancelled() && (needs.entradas.outputs.imagens == 'true' || (github.event_name == 'workflow_dispatch' && inputs.alvo != 'desktop')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        board: [m0, m1, live]
+        board: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.alvo == 'pc' && '["live"]' || '["m0","m1","live"]') }}
     steps:
-      - name: Liberar espaço para o Buildroot
-        if: matrix.board != 'm0' && runner.environment == 'github-hosted'
-        run: |
-          df -h .
-          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet
-          df -h .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Instalar ferramentas do host
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
-            bc binutils bison build-essential ca-certificates cpio diffutils file flex \
-            gawk git gzip libatomic1 libncurses-dev m4 make patch perl python3 rsync tar unzip \
-            wget xz-utils qemu-system-x86 ovmf e2fsprogs util-linux
+      - uses: ./.github/actions/prepare-build
+        with:
+          alvo: ${{ matrix.board }}
       - name: Construir a imagem
         run: make image BOARD=${{ matrix.board }}
       - name: Conferir o disco A/B
@@ -65,6 +94,23 @@ jobs:
       - name: Iniciar a ISO Live como mídia óptica UEFI
         if: matrix.board == 'live'
         run: python3 scripts/test-boot.py out/live/build/images/melkor-live.iso --live --log-dir out/live/iso-tests
+      - name: Preparar a ISO Live testada
+        if: matrix.board == 'live' && github.event_name == 'workflow_dispatch' && inputs.alvo == 'pc'
+        run: |
+          (cd out/live/build/images && sha256sum -c ../../SHA256SUMS)
+          mkdir -p out/live-iso
+          cp out/live/build/images/melkor-live.iso out/live-iso/
+          git rev-parse HEAD > out/live-iso/COMMIT
+          grep -F '  melkor-live.iso' out/live/SHA256SUMS > out/live-iso/SHA256SUMS
+      - name: Guardar a ISO Live testada
+        if: matrix.board == 'live' && github.event_name == 'workflow_dispatch' && inputs.alvo == 'pc'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-live-testada
+          path: out/live-iso/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       - name: Guardar evidências
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -79,3 +125,12 @@ jobs:
             out/${{ matrix.board }}/tests/*/serial*.log
             out/${{ matrix.board }}/iso-tests/*/result.json
             out/${{ matrix.board }}/iso-tests/*/serial*.log
+
+  pc:
+    name: Candidata PC
+    if: github.event_name == 'workflow_dispatch' && inputs.alvo != 'boot'
+    uses: ./.github/workflows/pc.yml
+    with:
+      desktop_apenas: ${{ inputs.alvo == 'desktop' }}
+      revisao_core: ${{ inputs.revisao_core }}
+      revisao_desktop: ${{ inputs.revisao_desktop }}
