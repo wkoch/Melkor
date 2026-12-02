@@ -182,7 +182,8 @@ jobs:
           key: camadas-linux-amd64-${{ hashFiles('scripts/pc-desktop-layer.py', 'apps/desktop/**', 'Makefile') }}
       - name: Restaurar downloads do Desktop
         if: steps.camadas.outputs.cache-hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/cache/pc-desktop
           key: pacotes-desktop-linux-amd64-${{ hashFiles('apps/desktop/*.lock') }}
@@ -195,6 +196,12 @@ jobs:
               PC_DESKTOP_LAYER=out/camadas/desktop.tar.gz PC_CHROMIUM_LAYER=out/camadas/chromium.tar.gz \
               PC_SESSION_LAYER=out/camadas/sessao.tar.gz
           (cd out/camadas && sha256sum desktop.tar.gz chromium.tar.gz sessao.tar.gz > SHA256SUMS)
+      - name: Guardar os downloads verificados
+        if: ${{ !cancelled() && steps.downloads.outputs.cache-primary-key != '' && steps.downloads.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/cache/pc-desktop
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
       - name: Construir e verificar PC Desktop
         run: |
           (cd out/camadas && sha256sum -c SHA256SUMS)

@@ -134,6 +134,8 @@ O [procedimento de importação](TESTES.md#provas-de-importação-isolada) regis
 
 O catálogo separado passou pelo teste local de proposta, aceite, sincronização de tag SSH assinada e instalação em um segundo perfil sem IA. O primeiro PR real foi aberto pelo CLI, passou na CI e foi integrado. A tag assinada `v0.1.0` aponta para o merge `0e936c1`. A sincronização por HTTPS ativou a receita do Nushell em um perfil descartável com a chave pública fixada em `catalogo/allowed_signers`. [Testes do catálogo](TESTES.md#publicação-e-consumo-de-receitas) · [PR #1](https://github.com/wkoch/Melkor-Recipes/pull/1)
 
+Em 2 de dezembro de 2026, o piloto do Firefox importou em um perfil descartável um runtime reaproveitado da alpha.6, executou a verificação sem rede, removeu a entrada e reativou a geração anterior. O lançador abriu uma página local em modo headless com a camada retida e gravou um PNG no diretório de dados. O teste local usou Bubblewrap no Bazzite. A validação do retorno A/B com dois cores de versões distintas segue pendente. [Operação do piloto](../README.md#firefox-no-perfil-de-usuário)
+
 ## M4 — Instalar e usar no computador
 
 Gerar instalador e mídia de resgate. Oferecer imagem previamente construída e modo de compilação local que parta de uma toolchain inicial identificada. Testar instalação em disco virtual vazio e atualização a partir de uma versão anterior com documentos e aplicativos. Validar em hardware próprio por mídia ou SSD de teste: GPU, armazenamento, rede, áudio, suspensão, monitores e latência de abertura dos aplicativos. Documentar a recuperação antes de promover o Melkor a sistema de uso diário.

@@ -288,6 +288,8 @@ O workflow `Melkor` oferece os modos `boot`, `pc`, `desktop` e `testes`. Os runn
 
 Execute `gh workflow run m0.yml -f alvo=pc -f revisao_core=1 -f revisao_desktop=2 --ref <branch-revisada>` com `gh` autenticado. Compare a revisão proposta com a dos canais antes de assinar. O resumo de cada job do PC registra duração e menor espaço livre amostrado. As evidências incluem o CSV de espaço livre, o log de build e o console serial. O teste do instalador usa dois discos virtuais e verifica ambos os slots do destino e a integridade do vizinho. O teste do Desktop verifica a sessão e a importação do Firefox em uma cópia do disco. A rejeição de um hash, a abertura de uma página local e o retorno da camada exercitam o perfil de usuário dentro da mesma geração do core.
 
+Em 2 de dezembro de 2026, `actionlint` passou para os workflows. Em um repositório Git descartável, o script do job de detecção pulou imagens em uma mudança de site e documentação e solicitou build quando mudou `core/` ou a base era desconhecida. `make test TEST_PYTHON=out/test-venv/bin/python KCOV=$PWD/out/host-tools/usr/bin/kcov` passou no Bazzite com Go 81,1%, Python 91,8% e Shell 97,7%. O job de cobertura da candidata registrou Go 80,5%, Python 91,8% e Shell 97,7%. [Execução no Actions](https://github.com/wkoch/Melkor/actions/runs/46827252513/job/143275255000)
+
 Com o run concluído com sucesso, confira o SHA do commit revisado e obtenha os três artefatos que podem ser promovidos. Os artefatos da execução ficam disponíveis por sete dias. Use um diretório novo no ambiente de assinatura, com `gh`, `git` e `sha256sum`.
 
 ```sh
