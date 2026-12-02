@@ -140,6 +140,12 @@ Em 2 de dezembro de 2026, o piloto do Firefox importou em um perfil descartável
 
 Gerar instalador e mídia de resgate. Oferecer imagem previamente construída e modo de compilação local que parta de uma toolchain inicial identificada. Testar instalação em disco virtual vazio e atualização a partir de uma versão anterior com documentos e aplicativos. Validar em hardware próprio por mídia ou SSD de teste: GPU, armazenamento, rede, áudio, suspensão, monitores e latência de abertura dos aplicativos. Documentar a recuperação antes de promover o Melkor a sistema de uso diário.
 
+Em 2 de dezembro de 2026, a primeira execução do workflow PC produziu o PC Core em 48 min e 9 s. Durante o build, o espaço livre caiu até 16,00 GiB em relação à leitura inicial, com um mínimo de 85,92 GiB livres no runner. O download do artefato preservou os hashes do SquashFS, kernel e EFI, e o job do instalador iniciou com essa saída. A ISO Live concluiu o boot USB e óptico em QEMU/TCG. O hash do NVMe vizinho permaneceu igual em cada teste. [Execução no Actions](https://github.com/wkoch/Melkor/actions/runs/46825539704)
+
+Na execução seguinte, a montagem da ISO do instalador com o PC Core recebido levou 38 min e 45 s. `make test-installer` instalou a base a partir de CD UEFI em um NVMe virtual de setor lógico de 512 bytes, iniciou os slots A e B e preservou o hash do NVMe vizinho. O workflow guardou a mesma ISO após o teste. [Instalador no Actions](https://github.com/wkoch/Melkor/actions/runs/46827252513/job/143294907030)
+
+O build a frio das três camadas do Desktop levou 50 min e 41 s. O Actions guardou 956 MB de downloads conferidos pelos hashes dos locks. O Buildroot gerou um SquashFS de 874 MiB, mas a limpeza da árvore temporária falhou com `Permission denied` no runtime Chromium. O pós-build passou a preservar o diretório de montagem ao extrair o tar. Um teste de regressão usa um tar com raiz `0555` para verificar as permissões do diretório de destino. [Desktop no Actions](https://github.com/wkoch/Melkor/actions/runs/46828131557/job/143278255932)
+
 Aplicar os [padrões da primeira instalação](INSTALACAO.md) e demonstrar disco único, swap em arquivo, conta comum e administração root explícita. Validar cadastro, desbloqueio e recuperação por senha com o sensor do notebook.
 
 ### Prévia de diagnóstico para o notebook

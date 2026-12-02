@@ -161,7 +161,8 @@ jobs:
           printf 'chave=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Restaurar objetos do compilador
         if: inputs.cache_compilador
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: objetos
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/ccache
           key: ccache-ubuntu24.04-pc-desktop-${{ steps.ccache.outputs.chave }}
@@ -202,6 +203,12 @@ jobs:
         with:
           path: out/cache/pc-desktop
           key: ${{ steps.downloads.outputs.cache-primary-key }}
+      - name: Guardar camadas depois de conferir os hashes
+        if: steps.camadas.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/camadas
+          key: ${{ steps.camadas.outputs.cache-primary-key }}
       - name: Construir e verificar PC Desktop
         run: |
           (cd out/camadas && sha256sum -c SHA256SUMS)
@@ -210,6 +217,12 @@ jobs:
             MELKOR_PC_CHROMIUM_LAYER="$PWD/out/camadas/chromium.tar.gz" \
             MELKOR_PC_SESSION_LAYER="$PWD/out/camadas/sessao.tar.gz"
           bash .github/scripts/verificar-pc.sh out/pc-desktop "$MELKOR_CORE_REVISION"
+      - name: Guardar objetos compilados
+        if: ${{ !cancelled() && steps.objetos.outputs.cache-primary-key != '' && steps.objetos.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/ccache
+          key: ${{ steps.objetos.outputs.cache-primary-key }}
       - name: Empacotar o runtime experimental do Firefox
         run: |
           runtime=$(mktemp -d)
@@ -242,12 +255,6 @@ jobs:
             ROOT_PASSWORD_FILE="$lab/root-password"
           (cd out/pc-desktop/build/images && sha256sum -c ../../SHA256SUMS)
           (cd out/firefox && sha256sum -c SHA256SUMS)
-      - name: Guardar camadas da imagem validada
-        if: steps.camadas.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: out/camadas
-          key: ${{ steps.camadas.outputs.cache-primary-key }}
       - name: Preparar os arquivos testados para assinatura
         run: |
           mkdir -p out/desktop/images

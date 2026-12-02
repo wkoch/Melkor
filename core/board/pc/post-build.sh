@@ -44,7 +44,8 @@ if [ -n "${MELKOR_PC_DESKTOP_LAYER:-}" ]; then
 fi
 if [ -n "${MELKOR_PC_CHROMIUM_LAYER:-}" ]; then
     install -d "$1/opt/melkor-chromium"
-    tar -xzf "$MELKOR_PC_CHROMIUM_LAYER" -C "$1/opt/melkor-chromium"
+    # Preserve o diretório de montagem criado pelo build ao importar a raiz OCI.
+    tar --no-overwrite-dir -xzf "$MELKOR_PC_CHROMIUM_LAYER" -C "$1/opt/melkor-chromium"
     install -D -m 0644 "$1/opt/melkor-chromium/opt/brave.com/brave-origin/product_logo_32.png" \
         "$1/usr/share/melkor/brave-origin.png"
     install -D -m 0644 "$1/opt/melkor-chromium/opt/blanc/usr/share/icons/hicolor/1024x1024/apps/blanc.png" \

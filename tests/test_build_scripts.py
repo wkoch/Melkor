@@ -385,11 +385,18 @@ source "$script" "$@"
                              ("org.freedesktop.impl.portal.desktop.luciole", "--file-chooser-service")):
             (services / f"{name}.service").write_text(f"Exec=/opt/melkor-desktop/usr/bin/luciole {option}\n")
         subprocess.run(["tar", "-czf", layer, "-C", payload, "."], check=True)
+        chromium = self.out / "chromium.tar.gz"
+        payload.chmod(0o555)
+        try:
+            subprocess.run(["tar", "-czf", chromium, "-C", payload, "."], check=True)
+        finally:
+            payload.chmod(0o755)
         patchelf = host / "bin/patchelf"
         patchelf.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$TEST_BOOT_LOG"\n')
         patchelf.chmod(0o755)
         self.run_script(script, target, HOST_DIR=host, MELKOR_PC_DESKTOP_LAYER=layer,
-                        MELKOR_PC_CHROMIUM_LAYER=layer, MELKOR_PC_SESSION_LAYER=layer)
+                        MELKOR_PC_CHROMIUM_LAYER=chromium, MELKOR_PC_SESSION_LAYER=layer)
+        self.assertEqual((target / "opt/melkor-chromium").stat().st_mode & 0o700, 0o700)
         self.assertEqual((weston / "weston.ini").read_text(), "[core]\n[launcher]\n[launcher]\n")
         self.assertEqual((target / "usr/share/melkor/firefox.png").read_text(), "ícone")
         self.assertEqual((target / "usr/share/melkor/blanc.png").read_text(), "ícone")
