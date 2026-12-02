@@ -34,13 +34,13 @@ def press(qmp, *keys, hold=45):
     time.sleep((hold + 35) / 1000)
 
 
-def type_keys(qmp, text):
+def type_keys(qmp, text, hold=45):
     for char in text:
         keys = {
             " ": ["spc"], "\n": ["ret"], "-": ["minus"], "/": ["slash"], ".": ["dot"],
             ">": ["shift", "dot"], "&": ["shift", "7"],
         }.get(char, [char])
-        press(qmp, *keys)
+        press(qmp, *keys, hold=hold)
 
 
 def wait_greeter(console):
@@ -56,23 +56,24 @@ def start_graphical_login(console, qmp, run, passwords):
     wait_greeter(console)
     time.sleep(2)
     qmp("screendump", filename=str(run / "00-login.ppm"))
-    type_keys(qmp, "senhaerrada\n")
+    type_keys(qmp, "senhaerrada\n", hold=120)
     time.sleep(3)
     guest(console, 'test -z "$(ls -d /tmp/melkor-wayland.* 2>/dev/null)"')
     qmp("screendump", filename=str(run / "00-login-recusado.ppm"))
-    type_keys(qmp, passwords[0].decode("ascii") + "\n")
+    type_keys(qmp, passwords[0].decode("ascii") + "\n", hold=120)
 
 
 def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords, firefox_digest=None):
     BOOT["login"](console, b"melkor", passwords[0], rb"^[^\n]*\$ ")
     if firefox_digest:
-        console.send(b"su -")
+        console.send(b"stty -echo; su -")
         console.expect(rb"^Password: ?", "senha root do laboratório")
         console.send(passwords[1])
         console.expect(rb"^[^\n]*# ", "sessão root do laboratório")
         guest(console, "mkdir /tmp/melkor-firefox-media && mount -t vfat -o ro /dev/vda /tmp/melkor-firefox-media")
         console.send(b"exit")
         console.expect(rb"^[^\n]*\$ ", "retorno ao usuário comum")
+        guest(console, "stty echo")
     try:
         if graphical:
             start_graphical_login(console, qmp, run, passwords)
@@ -81,7 +82,7 @@ def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwo
             type_keys(qmp, f"melkor\nmelkor\nmelkor-desktop {session}>/tmp/melkor-gui.log 2>&1\n")
         guest(console, "for attempt in $(seq 1 20); do "
               'for device in /tmp/melkor-wayland.*/wayland-*; do test -S "$device" && exit 0; done; '
-              "sleep 1; done; ls -ld /tmp/melkor*; cat /tmp/melkor-gui.log; exit 1")
+              "sleep 1; done; ls -ld /tmp/melkor*; cat /run/melkor-greetd.log /tmp/melkor-gui.log 2>/dev/null; exit 1")
         if umbriel:
             guest(console, 'for process in /proc/[0-9]*; do '
                   'if tr "\\000" " " < "$process/cmdline" | grep -q "^/opt/.* /opt/melkor-desktop/usr/bin/umbriel -c "; '
@@ -294,6 +295,7 @@ def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwo
         subprocess.run(["mcopy", "-i", media, firefox_layer, "::/firefox.squashfs"], check=True)
         subprocess.run(["mcopy", "-i", media, firefox_layer.with_name("VERSAO"), "::/VERSAO"], check=True)
     accel = "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg"
+    print(f"QEMU com aceleração {accel}", flush=True)
     with tempfile.TemporaryDirectory(prefix="melkor-qmp-") as runtime:
         monitor = Path(runtime) / "qmp.sock"
         def drive(path, options):

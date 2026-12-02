@@ -148,6 +148,8 @@ O build a frio das três camadas do Desktop levou 50 min e 41 s. O Actions guard
 
 Na repetição com a correção, o runner restaurou os downloads em 7 s. Montou as camadas em 29 min e 17 s e guardou 816 MB de camadas prontas. Um segundo runner restaurou esse cache em 13 s e pulou a montagem. A execução de medição foi interrompida para evitar uma compilação duplicada. A medição de `ccache` fica para uma repetição depois de preencher o cache do compilador. [Build com cache de downloads](https://github.com/wkoch/Melkor/actions/runs/46846506337) · [Prova do cache de camadas](https://github.com/wkoch/Melkor/actions/runs/46851859031)
 
+O Desktop terminou a geração do SquashFS e conferiu os artefatos em 46 min e 55 s, com 22,94% de acertos do `ccache` entre as chamadas armazenáveis nessa execução. O teste em QEMU fez login serial, montou a mídia de teste e iniciou o Noctalia Greeter. A sessão Wayland não apareceu depois da digitação da senha. O executor passou a registrar a aceleração do QEMU e a guardar capturas de tela e o diagnóstico do greetd. [Execução do Desktop](https://github.com/wkoch/Melkor/actions/runs/46846506337/job/143340123827)
+
 Aplicar os [padrões da primeira instalação](INSTALACAO.md) e demonstrar disco único, swap em arquivo, conta comum e administração root explícita. Validar cadastro, desbloqueio e recuperação por senha com o sensor do notebook.
 
 ### Prévia de diagnóstico para o notebook

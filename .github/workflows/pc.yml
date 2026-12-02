@@ -238,7 +238,11 @@ jobs:
           cp out/pc-desktop/COMMIT out/firefox/
           (cd out/firefox && sha256sum firefox.squashfs VERSAO > SHA256SUMS)
       - name: Testar login, sessão, navegadores e áudio em QEMU
+        id: desktop-qemu
         run: |
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
+            sudo chmod a+rw /dev/kvm
+          fi
           umask 077
           lab=$(mktemp -d)
           trap 'rm -rf -- "$lab"' EXIT
@@ -288,5 +292,20 @@ jobs:
             out/pc-desktop/ccache.txt
             out/pc-desktop/desktop-tests/*/result.json
             out/pc-desktop/desktop-tests/*/serial*.log
+            out/pc-desktop/desktop-tests/*/*.ppm
             out/medicoes/*.csv
           retention-days: 7
+      - name: Guardar entradas para reproduzir a falha no QEMU
+        if: ${{ !cancelled() && steps.desktop-qemu.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: melkor-pc-desktop-diagnostico
+          path: |
+            out/pc-desktop/COMMIT
+            out/pc-desktop/SHA256SUMS
+            out/pc-desktop/build/images/rootfs.squashfs
+            out/pc-desktop/build/images/bzImage
+            out/pc-desktop/build/images/efi-part/EFI/BOOT/bootx64.efi
+            out/firefox/
+          retention-days: 2
+          compression-level: 0
