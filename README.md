@@ -55,6 +55,16 @@ Abra no Codex a pasta de trabalho do repositório. Estes arquivos devem estar ne
 | [Testes](docs/TESTES.md) | Casos de aceitação em VM, recuperação e validação no hardware real. |
 | [Padrões da instalação](docs/INSTALACAO.md) | Disco, swap, contas, biometria e aplicativos adotados na primeira instalação. |
 
+## Construir candidatas no GitHub Actions
+
+O workflow **Melkor** executa a cobertura nos PRs e em `main`. A matriz de boot roda quando mudam as entradas das imagens. Para gerar a candidata oficial do PC, dispare o workflow manualmente em um commit revisado, com GitHub CLI autenticado e permissão de escrita no repositório.
+
+```sh
+gh workflow run m0.yml --ref main -f alvo=pc -f revisao_core=1 -f revisao_desktop=2
+```
+
+Informe as revisões da candidata. A do Desktop precisa ser maior que a da base embutida na ISO. O Actions entrega a ISO do instalador, a ISO Live e o SquashFS do Desktop testados em QEMU. Use `alvo=desktop` para construir só o Desktop. Nessa modalidade, `-f cache_compilador=true` habilita o piloto de `ccache`. O fluxo de assinatura usa os mesmos arquivos da CI e ferramentas da máquina de assinatura. [Download, conferência e assinatura](docs/TESTES.md#candidatas-do-pc-no-github-actions)
+
 ## Ambiente de build sem internet
 
 O host Bazzite é imutável e não tem `sudo` sem senha. As ferramentas de build e de teste ficam no contêiner distrobox `melkor-build` (Fedora 45), criado pelo próprio projeto. Quem programa sem acesso à internet deve usar o cache já preparado em `out/`. A pasta `out/` não vai ao Git: não a apague.
@@ -64,6 +74,7 @@ O host Bazzite é imutável e não tem `sudo` sem senha. As ferramentas de build
 | `make env` | Rede quando faltam pacotes ou fontes, `distrobox`, `podman` | Cria `melkor-build`, instala os requisitos de `scripts/build-packages.fedora`, baixa o bundle do Buildroot 2025.02.20 em `out/cache/` e as fontes do alvo em `out/dl/`. |
 | `make check-env` ou `make check-env BOARD=m1` | Contêiner `melkor-build` acessível pelo Distrobox, sem necessidade de rede | Confere pacotes, bundle, commit `2f9129e…` e cache de fontes do alvo. Use `make env BOARD=m1` para preparar as fontes do M1. |
 | `make image OUT=out/m0` | `make env` concluído | Constrói a imagem no contêiner. Cada build exige uma pasta `OUT` nova. |
+| `make image BOARD=pc OUT=out/pc-cache MELKOR_CCACHE_DIR=out/ccache` | Ambiente PC preparado e diretório de saída novo | Experimenta o reaproveitamento de objetos C/C++ do Buildroot e grava `ccache.txt` na saída. |
 | `make test-boot OUT=out/m0` | Imagem gerada, QEMU e OVMF no contêiner | Executa o teste de boot UEFI. `QEMU_SYSTEM` substitui o binário do QEMU. |
 | `make image BOARD=m1` | `make env BOARD=m1` e `mke2fs` do e2fsprogs | Gera o disco de laboratório com slots A/B e dados em ext4. Informe o PEM dos certificados públicos em `MELKOR_RAUC_KEYRING` para habilitar atualizações assinadas. |
 | `make check-m1` | Imagem M1, Python 3.11 ou posterior e `sfdisk` e `blkid` do util-linux | Lê a tabela GPT e verifica os arquivos de boot, atualização e DNS dos slots. |
@@ -121,6 +132,19 @@ O catálogo embutido fica em [apps/recipes](apps/recipes). Para experimentar um 
 As gerações e seus manifestos ficam em `${XDG_DATA_HOME:-$HOME/.local/share}/melkor/geracoes/`. O link `atual` é trocado depois de validar a geração a ativar. Para testar em um perfil temporário, defina `MELKOR_PERFIL` com o caminho absoluto do perfil de teste.
 
 O retorno troca apenas a geração de aplicativos. Os comandos seguintes usam o conjunto reativado e os dados de usuário continuam na versão atual.
+
+### Firefox no perfil de usuário
+
+Na edição Desktop, a camada experimental do Firefox pode ser instalada sem reiniciar. Obtenha `melkor-pc-firefox-testado` de uma execução revisada do Actions. No diretório baixado, use o `melkor` da candidata e execute:
+
+```sh
+sha256sum -c SHA256SUMS
+melkor importar-firefox firefox.squashfs "$(awk '$2 == "firefox.squashfs" {print $1}' SHA256SUMS)" "$(cat VERSAO)"
+melkor origem firefox
+melkor executar firefox
+```
+
+`melkor geracoes`, `melkor remover firefox` e `melkor voltar <geração>` administram a camada. `melkor executar firefox` usa a versão do perfil. A entrada de fábrica do lançador continua disponível. Os dois caminhos usam os dados do Firefox em `$HOME/.local/share/melkor/firefox/`. O retorno de uma geração de aplicativos preserva esses dados e a proteção do próprio Firefox contra abrir um perfil com uma versão incompatível. [Arquitetura do perfil](docs/ARQUITETURA.md#construção-e-linkagem-de-aplicativos)
 
 Para usar o Nushell no Alacritty, disponibilize o executável `melkor` no `PATH` da sessão e importe [apps/alacritty/melkor.toml](apps/alacritty/melkor.toml) pelo caminho do arquivo em `general.import` na configuração do terminal. Cada nova janela resolve o executável da geração ativa e inclui os aplicativos do perfil no `PATH`. Sem Nushell no perfil, o launcher usa `/bin/sh`. O console de recuperação usa `/bin/sh` diretamente. [Configuração do Alacritty](https://alacritty.org/config-alacritty.html)
 

@@ -282,4 +282,34 @@ Com uma cópia de um perfil que já contém Nushell, use `melkor geracoes` e gua
 - **Em imagem candidata.** Executar cenários A/B e testes gráficos. O executor inicial pode controlar QEMU e ler o console serial. Avaliar openQA quando houver interação de login, menus e diálogos que justifique automação visual. [Documentação do openQA](https://open.qa/docs/)
 - **Antes do uso diário.** Testar instalação a partir do zero, atualização da versão anterior e documentos representativos no WordCraft e GridCraft. Medir boot, memória ociosa e tempo para abrir terminal e editor em hardware identificado. Manter separadas as medições da VM e do equipamento real.
 
+### Candidatas do PC no GitHub Actions
+
+O workflow `Melkor` oferece os modos `boot`, `pc`, `desktop` e `testes`. Os runners Ubuntu 24.04 constroem com Buildroot, Podman rootless para as camadas e QEMU com OVMF para os testes. Nos PRs e em `main`, o workflow compara as entradas das imagens com a base do evento. Alterações em `publicacao/` e na documentação executam a cobertura e pulam a matriz de boot. As fontes ficam no cache do Actions e os hashes continuam sendo exigidos. As camadas prontas são guardadas com chave exata das entradas após a validação do Desktop. O cache de `ccache` é opcional.
+
+Execute `gh workflow run m0.yml -f alvo=pc -f revisao_core=1 -f revisao_desktop=2 --ref <branch-revisada>` com `gh` autenticado. Compare a revisão proposta com a dos canais antes de assinar. O resumo de cada job do PC registra duração e menor espaço livre amostrado. As evidências incluem o CSV de espaço livre, o log de build e o console serial. O teste do instalador usa dois discos virtuais e verifica ambos os slots do destino e a integridade do vizinho. O teste do Desktop verifica a sessão e a importação do Firefox em uma cópia do disco. A rejeição de um hash, a abertura de uma página local e o retorno da camada exercitam o perfil de usuário dentro da mesma geração do core.
+
+Com o run concluído com sucesso, confira o SHA do commit revisado e obtenha os três artefatos que podem ser promovidos. Os artefatos da execução ficam disponíveis por sete dias. Use um diretório novo no ambiente de assinatura, com `gh`, `git` e `sha256sum`.
+
+```sh
+gh run view "$run" --json headSha,conclusion,url
+gh run download "$run" --name melkor-pc-instalador-testado --name melkor-pc-live-testada \
+  --name melkor-pc-desktop-testado --dir "$candidata"
+for dir in melkor-pc-instalador-testado melkor-pc-live-testada melkor-pc-desktop-testado; do
+    (cd "$candidata/$dir" && test "$(cat COMMIT)" = "$commit_revisado" && sha256sum -c SHA256SUMS) || exit 1
+done
+```
+
+Assine o SquashFS recebido usando RAUC 1.13, `mksquashfs`, `unsquashfs` e OpenSSL do ambiente de assinatura. Em `--host-bin`, informe o diretório das ferramentas confiáveis desse ambiente. Os artefatos da CI contêm dados, manifestos e hashes. O procedimento abaixo usa Python 3.11 ou posterior e o código de assinatura revisado.
+
+```sh
+python3 scripts/bundle-m1.py "$candidata/melkor-pc-desktop-testado" --pc \
+  --host-bin "$ferramentas" --cert "$cert" --key "$chave_rauc" --keyring "$chaveiro" \
+  --version "$versao" --output "$bundle"
+python3 scripts/channel-pc.py "$candidata/melkor-pc-desktop-testado" "$bundle" --desktop \
+  --host-bin "$ferramentas" --keyring "$chaveiro" --key "$chave_canal" \
+  --url "$url_https_do_bundle" --output "$manifesto"
+```
+
+Antes de promover o canal, execute `make test-installer OUT=… PC_DESKTOP_BUNDLE=…` com a ISO e o bundle assinados e teste a candidata no HP. O run do Actions valida o boot direto do Desktop e a instalação da base. O teste posterior aplica a atualização assinada sobre essa base e exercita a passagem para o Desktop.
+
 Cada execução deve registrar commit, hash da imagem, firmware, acelerador, parâmetros relevantes da VM, prazo, resultado e caminho do log serial. Em falha gráfica, capturar a tela e preservar o disco virtual para diagnóstico. Mencionar expressamente testes pendentes quando o ambiente carecer de firmware, rede, dependências de build ou acesso a virtualização.

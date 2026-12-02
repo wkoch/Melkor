@@ -9,7 +9,7 @@ on:
       alvo:
         description: Imagens a construir
         type: choice
-        options: [boot, pc, desktop]
+        options: [boot, pc, desktop, testes]
         default: boot
       revisao_core:
         description: Revisão da base que entra no instalador
@@ -72,7 +72,7 @@ jobs:
   boot-uefi:
     name: Build e boot UEFI (${{ matrix.board }})
     needs: entradas
-    if: ${{ !cancelled() && (needs.entradas.outputs.imagens == 'true' || (github.event_name == 'workflow_dispatch' && inputs.alvo != 'desktop')) }}
+    if: ${{ !cancelled() && (needs.entradas.outputs.imagens == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.alvo == 'boot' || inputs.alvo == 'pc'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -132,7 +132,7 @@ jobs:
 
   pc:
     name: Candidata PC
-    if: github.event_name == 'workflow_dispatch' && inputs.alvo != 'boot'
+    if: github.event_name == 'workflow_dispatch' && (inputs.alvo == 'pc' || inputs.alvo == 'desktop')
     uses: ./.github/workflows/pc.yml
     with:
       desktop_apenas: ${{ inputs.alvo == 'desktop' }}

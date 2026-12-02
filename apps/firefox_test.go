@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -111,5 +112,49 @@ func TestFirefoxAtivaValidaEVoltaSemMexerNosDados(t *testing.T) {
 	}
 	if err := restoreGeneration(profile, filepath.Base(newDir), nil); err == nil || active() != dir {
 		t.Fatal("retorno com camada ausente alterou a geração ativa")
+	}
+}
+
+func TestFirefoxRecusaArquivosEManifestosInvalidos(t *testing.T) {
+	profile := t.TempDir()
+	t.Setenv("MELKOR_PERFIL", profile)
+	if err := run([]string{"importar-firefox", "sem-arquivo"}, nil); err == nil {
+		t.Fatal("o CLI aceitou importação sem hash e versão")
+	}
+	if err := run([]string{"origem", "firefox"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareFirefox(filepath.Join(profile, "arquivo-ausente"), filepath.Join(profile, "root")); err == nil {
+		t.Fatal("a preparação aceitou uma camada ausente")
+	}
+	if err := runFirefox(profile, "../inválido", nil, nil); err == nil {
+		t.Fatal("a execução aceitou um identificador de camada inválido")
+	}
+	source := filepath.Join(profile, "firefox.squashfs")
+	if err := os.WriteFile(source, []byte("camada"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte("camada")))
+	prepare := func(_, root string) error {
+		if err := os.Mkdir(root, 0o700); err != nil {
+			return err
+		}
+		return syscall.Mkfifo(filepath.Join(root, "canal"), 0o600)
+	}
+	if err := importFirefox(profile, []string{source, hash, "1"}, prepare); err == nil ||
+		!strings.Contains(err.Error(), "tipo de arquivo inválido") {
+		t.Fatalf("a importação deveria recusar o FIFO: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(profile, "firefox", hash), []byte("inesperado"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := firefoxRuntime(profile, hash); err == nil {
+		t.Fatal("um arquivo regular ocupou o lugar do diretório da camada")
+	}
+	if err := os.Symlink("geracoes/../../../invalida", filepath.Join(profile, "atual")); err != nil {
+		t.Fatal(err)
+	}
+	if err := firefoxOrigin(profile, &bytes.Buffer{}); err == nil {
+		t.Fatal("a consulta de origem aceitou um link de geração inválido")
 	}
 }
