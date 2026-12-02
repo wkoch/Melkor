@@ -150,6 +150,8 @@ Na repetição com a correção, o runner restaurou os downloads em 7 s. Montou 
 
 O Desktop terminou a geração do SquashFS e conferiu os artefatos em 46 min e 55 s, com 22,94% de acertos do `ccache` entre as chamadas armazenáveis nessa execução. O teste em QEMU fez login serial, montou a mídia de teste e iniciou o Noctalia Greeter. A sessão Wayland não apareceu depois da digitação da senha. O executor passou a registrar a aceleração do QEMU e a guardar capturas de tela e o diagnóstico do greetd. [Execução do Desktop](https://github.com/wkoch/Melkor/actions/runs/46846506337/job/143340123827)
 
+Na repetição, a CI restaurou os objetos do compilador em 5 s e as camadas prontas em 6 s. O build do Desktop levou 38 min e 34 s, com 24.764 acertos em 24.790 chamadas armazenáveis da execução, calculados pela diferença dos contadores cumulativos. O pico amostrado de uso adicional de disco foi 21,93 GiB. `make test-pc-desktop` passou em QEMU/KVM, com login gráfico, terminal, Luciole, navegadores, áudio HDA e retorno ao greeter e ao console. A VM recusou a camada do Firefox com hash divergente, abriu uma página com a substituição válida e voltou a abrir os dados após remover e reativar a geração do perfil. O SquashFS e o Firefox testados ficaram disponíveis no Actions. [Desktop aprovado](https://github.com/wkoch/Melkor/actions/runs/46918501829)
+
 Aplicar os [padrões da primeira instalação](INSTALACAO.md) e demonstrar disco único, swap em arquivo, conta comum e administração root explícita. Validar cadastro, desbloqueio e recuperação por senha com o sensor do notebook.
 
 ### Prévia de diagnóstico para o notebook
