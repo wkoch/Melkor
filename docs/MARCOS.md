@@ -146,6 +146,8 @@ Na execução seguinte, a montagem da ISO do instalador com o PC Core recebido l
 
 O build a frio das três camadas do Desktop levou 50 min e 41 s. O Actions guardou 956 MB de downloads conferidos pelos hashes dos locks. O Buildroot gerou um SquashFS de 874 MiB, mas a limpeza da árvore temporária falhou com `Permission denied` no runtime Chromium. O pós-build passou a preservar o diretório de montagem ao extrair o tar. Um teste de regressão usa um tar com raiz `0555` para verificar as permissões do diretório de destino. [Desktop no Actions](https://github.com/wkoch/Melkor/actions/runs/46828131557/job/143278255932)
 
+Na repetição com a correção, o runner restaurou os downloads em 7 s. Montou as camadas em 29 min e 17 s e guardou 816 MB de camadas prontas. Um segundo runner restaurou esse cache em 13 s e pulou a montagem. A execução de medição foi interrompida para evitar uma compilação duplicada. A medição de `ccache` fica para uma repetição depois de preencher o cache do compilador. [Build com cache de downloads](https://github.com/wkoch/Melkor/actions/runs/46846506337) · [Prova do cache de camadas](https://github.com/wkoch/Melkor/actions/runs/46851859031)
+
 Aplicar os [padrões da primeira instalação](INSTALACAO.md) e demonstrar disco único, swap em arquivo, conta comum e administração root explícita. Validar cadastro, desbloqueio e recuperação por senha com o sensor do notebook.
 
 ### Prévia de diagnóstico para o notebook
