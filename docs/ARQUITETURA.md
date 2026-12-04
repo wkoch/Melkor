@@ -13,7 +13,7 @@ O repositório do Melkor define quais fontes originais usar, como compilá-las e
 
 A atualização do core parte de um diretório de compilação limpo. Um cache de fontes verificadas pode evitar novos downloads. Fixar entradas permite investigar divergências; a reprodução byte a byte requer duas construções independentes e comparação dos artefatos antes da assinatura.
 
-O build das candidatas usa Nix e o Nixpkgs fixado em `nix/flake.lock`. O flake descreve as ferramentas executadas no host. Buildroot continua gerando o kernel e as imagens com as suas receitas, patches e hashes. A montagem da ISO e a assinatura dos bundles são fases posteriores. A CI compara o manifesto de hashes do PC Core entre dois builds sem compartilhamento de objetos do compilador.
+O build das candidatas usa Nix e o Nixpkgs fixado em `nix/flake.lock`. O flake descreve as ferramentas executadas no host. Buildroot continua gerando o kernel e as imagens com as suas receitas, patches e hashes. A ISO é montada a partir do PC Core testado, e a assinatura dos bundles ocorre fora do repositório, na máquina de assinatura. A CI compara o manifesto de hashes do PC Core entre dois builds sem compartilhamento de objetos do compilador.
 
 O GitHub Actions constrói as candidatas do PC em saídas independentes. O instalador recebe o PC Core do mesmo commit e verifica seus hashes antes de montar a ISO. Os jobs guardam as ISOs e o SquashFS do Desktop após os testes de VM. A aprovação e a assinatura usam os artefatos desse commit na máquina de assinatura. As camadas prontas do Desktop podem ser reutilizadas quando as entradas fixadas coincidem e passam novamente pela validação da imagem candidata.
 

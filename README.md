@@ -43,10 +43,6 @@ Para usar outro endereço HTTPS que publique manifestos assinados pela chave do 
 
 Abra no Codex a pasta de trabalho do repositório. Estes arquivos devem estar nela, com `AGENTS.md` e este README na raiz. Quem ainda precisa de um checkout pode obtê-lo com `git clone https://github.com/wkoch/Melkor.git`. Mantenha o Bazzite como host de desenvolvimento e destine discos virtuais descartáveis aos testes.
 
-**Primeira tarefa para colar no Codex**
-
-> Leia AGENTS.md e os critérios de M0 em docs/MARCOS.md. Inspecione o checkout e as ferramentas disponíveis. Implemente a menor receita versionada que gere uma imagem Melkor x86-64 com musl, dinit e console serial. Adicione uma entrada de build e um teste automatizado de boot UEFI em QEMU. Execute o que o ambiente permitir, registre os comandos reais no README e identifique qualquer critério pendente. Trabalhe somente em M0.
-
 | Documento | Para que serve |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Instruções para as sessões do Codex neste repositório. |
@@ -113,17 +109,7 @@ Em um ambiente com as ferramentas já instaladas, use `BUILD_ENV=` para executar
 
 O build grava `melkor-m0.img` em `OUT/build/images/`. Na pasta da imagem, execute `sha256sum -c ../../SHA256SUMS` para conferir o arquivo. `OUT/packages.json` registra o inventário do Buildroot e `OUT/toolchain.txt` registra o compilador, o linker e o carregador ELF do dinit.
 
-Registro da primeira preparação (host Bazzite, 2026-11-20): `make env` levou cerca de 5 minutos com rede. O bundle tem 114 MB e o cache de fontes, 379 MB. A verificação offline usa `http_proxy` apontando para `127.0.0.1:9`, para que qualquer download falhe.
-
-Na preparação para o protótipo M1, o contêiner recebeu `e2fsprogs` 1.47.4. O requisito `/usr/bin/wget` é satisfeito pelo `wget2-wget` já instalado no Fedora 45. `make check-env` aprovou as ferramentas e o cache do core.
-
-Registro do primeiro build offline (rede bloqueada com `http_proxy` em `127.0.0.1:9`):
-
-- Tentativas com falha de ambiente, já corrigidas: `host-libxcrypt` precisou de `perl-open`; `host-libopenssl` precisou de `perl-Time-Piece` e de outros módulos Perl. Todos estão em `scripts/build-packages.fedora`.
-- Build completo até `target-post-image`. A falha seguinte era da receita: o `genimage` resolve `files` em `--inputpath`, não em `--rootpath`. `core/board/m0/post-image.sh` foi corrigido. A etapa foi refeita com `make -C out/m0/buildroot O=$PWD/out/m0/build BR2_EXTERNAL=$PWD/core target-post-image`.
-- `make test-boot OUT=out/m0` passou: login serial, `melkor` como identidade, `dinit` como PID 1 e raiz SquashFS somente leitura. O teste também tinha um erro de expressão regular, causado pelo `\r` antes do prompt do console; `scripts/test-boot.py` foi ajustado.
-- A validação posterior de ponta a ponta gerou `out/m0-revalidado/build/images/melkor-m0.img` em uma pasta nova e confirmou o boot dessa imagem. Veja o [registro de validação do M0](docs/MARCOS.md#validação-do-m0).
-- Pastas `out/m0-falha-*` guardam as tentativas com falha, para diagnóstico.
+Os registros da primeira preparação e das falhas de ambiente já corrigidas estão no histórico Git deste arquivo, até o commit `97a98cf`. As pastas `out/m0-falha-*` guardam as tentativas com falha, quando existirem.
 
 ## Perfil nativo de aplicativos
 
@@ -172,7 +158,7 @@ Para usar o Nushell no Alacritty, disponibilize o executável `melkor` no `PATH`
 | `melkor receita testar <nome> <proposta.json>` | CLI e os pré-requisitos de build da receita | Compila e testa a proposta com Podman rootless e deixa os executáveis e defaults em um diretório de teste. |
 | `melkor receita aceitar <teste>` | Identificador da proposta testada e conferida | Salva a receita para `melkor instalar <nome>` no perfil local. |
 | `melkor receita publicar <nome> <checkout>` | Receita aceita, clone do repositório do GitHub com `origin` e `main`, Git com identidade e push configurados, `gh` autenticado | Envia uma branch com a receita e abre ou localiza o PR. |
-| `melkor catalogo validar <diretório>` | Diretório `recipes/` do checkout | Valida o formato das receitas antes da publicação. |
+| `melkor catalogo validar <diretório>` | Diretório `recipes/` de um checkout de [Melkor-Recipes](https://github.com/wkoch/Melkor-Recipes) | Valida o formato das receitas antes da publicação. |
 | `melkor catalogo sincronizar <origem> <tag> <chaves-ssh>` | Git, OpenSSH e arquivo local de assinantes autorizados | Verifica a assinatura da tag, valida as receitas e troca o catálogo local. |
 
 Para um aplicativo ausente, peça à sua IA para gerar uma proposta no formato das receitas existentes e executar `melkor receita testar`. Confira o aplicativo e use o identificador exibido para aceitar a receita. A instalação passa a ser repetível pelo CLI, com ou sem acesso ao repositório de receitas. O agente de IA é externo ao CLI.
