@@ -32,6 +32,12 @@ runs:
         sudo apt-get install --no-install-recommends -y nix-bin nix-setup-systemd
         sudo systemctl enable --now nix-daemon.socket
         nix --version
+        id
+        getent group nix-users nixbld || true
+        systemctl cat nix-daemon.socket
+        ls -ld /nix /nix/var /nix/var/nix /nix/var/nix/daemon-socket || true
+        ls -l /nix/var/nix/daemon-socket || true
+        sudo usermod -aG nix-users "$USER" || true
     - name: Restaurar fontes do Buildroot
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
