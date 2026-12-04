@@ -4,6 +4,9 @@ inputs:
   alvo:
     description: Identificador do alvo no cache
     required: true
+  nix:
+    description: Prepara o cliente e o daemon Nix do Ubuntu para ler o flake fixado
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -22,6 +25,13 @@ runs:
           bc binutils bison build-essential ca-certificates cpio diffutils dosfstools \
           e2fsprogs file flex gawk git gzip libatomic1 libncurses-dev m4 make mtools \
           openssl ovmf patch perl python3 qemu-system-x86 rsync tar unzip util-linux wget xz-utils
+    - name: Instalar o Nix do Ubuntu
+      if: inputs.nix == 'true'
+      shell: bash
+      run: |
+        sudo apt-get install --no-install-recommends -y nix-bin nix-setup-systemd
+        sudo systemctl enable --now nix-daemon.socket
+        nix --version
     - name: Restaurar fontes do Buildroot
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

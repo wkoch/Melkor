@@ -8,6 +8,12 @@ export XDG_RUNTIME_DIR="$session"
 export XDG_SESSION_TYPE=wayland
 export LIBSEAT_BACKEND=seatd
 export LANG=C.UTF-8
+if test -f /etc/nix/nix.conf; then
+    data=${XDG_DATA_HOME:-$HOME/.local/share}
+    case "$data" in /*) ;; *) data=$HOME/.local/share ;; esac
+    export PATH="$PATH:$data/melkor/nix-profile/bin"
+    export XDG_DATA_DIRS="$data/melkor/nix-profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+fi
 case "${1:-}" in
     "")
         if test -x /opt/melkor-desktop/usr/bin/umbriel; then

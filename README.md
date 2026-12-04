@@ -69,6 +69,15 @@ Informe as revisões da candidata. A do Desktop precisa ser maior que a da base 
 
 O host Bazzite é imutável e não tem `sudo` sem senha. As ferramentas de build e de teste ficam no contêiner distrobox `melkor-build` (Fedora 45), criado pelo próprio projeto. Quem programa sem acesso à internet deve usar o cache já preparado em `out/`. A pasta `out/` não vai ao Git: não a apague.
 
+### Build com Nix
+
+As candidatas usam `make image-nix`. No host, instale Nix 2.18 ou posterior. O comando usa `nix/flake.lock` para fixar as ferramentas em Nixpkgs e chama a mesma receita Buildroot. A primeira execução precisa do Nixpkgs, dos objetos do store e das fontes do Buildroot. `make image` continua disponível para construir com as ferramentas do contêiner.
+
+| Comando | Pré-requisitos e resultado |
+| --- | --- |
+| `make image-nix BOARD=pc OUT=out/pc-nix` | Nix, GNU Make, fontes e acesso aos caches no primeiro build. Gera o PC Core com o cliente e o daemon Nix. Use as mesmas variáveis de revisão, chaves públicas e camadas de `make image` para gerar o Desktop. |
+| `make verify-image-nix BOARD=pc OUT=out/pc-nix-verificar` | Mesmo ambiente, espaço para duas saídas e fontes fixadas. Constrói em dois diretórios, com `ccache` desativado, e compara os hashes do kernel, SquashFS e carregador UEFI. |
+
 | Comando | Pré-requisitos | Função |
 | --- | --- | --- |
 | `make env` | Rede quando faltam pacotes ou fontes, `distrobox`, `podman` | Cria `melkor-build`, instala os requisitos de `scripts/build-packages.fedora`, baixa o bundle do Buildroot 2025.02.20 em `out/cache/` e as fontes do alvo em `out/dl/`. |
@@ -117,6 +126,14 @@ Registro do primeiro build offline (rede bloqueada com `http_proxy` em `127.0.0.
 - Pastas `out/m0-falha-*` guardam as tentativas com falha, para diagnóstico.
 
 ## Perfil nativo de aplicativos
+
+### Aplicativos do catálogo Nix
+
+Em uma imagem PC construída com Nix, use `instalar nushell` ou `instalar firefox` na conta comum. O catálogo da imagem traz o Nushell e o Firefox ESR. Atualize com `melkor atualizar`, consulte o histórico com `melkor geracoes` e volte com `melkor voltar nix:<número>`. `melkor remover <nome>` atua sobre o perfil que fornece aquele aplicativo. Para escolher uma receita nativa explicitamente, use `melkor instalar <nome> --nativo`. As instalações nativas já registradas continuam seguindo as respectivas receitas.
+
+Os aplicativos Nix ficam em `/nix/store`, montado em `/persist/nix`, e o perfil do usuário fica em `~/.local/share/melkor/nix-profile` por padrão. Os atalhos dos aplicativos ficam disponíveis para a sessão Noctalia. `melkor executar firefox` e `melkor executar nushell` executam os aplicativos instalados no perfil. O terminal gráfico pode usar o Nushell do perfil ou o Nushell incluído na imagem.
+
+### Receitas nativas e importações
 
 | Comando | Pré-requisitos | Função |
 | --- | --- | --- |

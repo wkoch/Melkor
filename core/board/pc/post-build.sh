@@ -21,6 +21,24 @@ if [ -n "${MELKOR_CHANNEL_PUBLIC_KEY:-}" ]; then
 else
     rm -f "$config/channel.pem"
 fi
+if [ -n "${MELKOR_PC_NIX_RUNTIME:-}" ]; then
+    seed=$MELKOR_PC_NIX_RUNTIME
+    board=$(dirname "$0")
+    catalog="$1/usr/share/melkor-nix/catalogo"
+    install -d "$1/nix" "$1/usr/share/melkor-nix" "$catalog"
+    cp -a "$seed/store" "$seed/registration" "$seed/store-paths" "$seed/runtime-path" \
+        "$1/usr/share/melkor-nix/"
+    for name in flake.nix flake.lock; do
+        install -m 0644 "$board/../../../nix/$name" "$catalog/$name"
+    done
+    install -D -m 0644 "$board/nix/etc/nix/nix.conf" "$1/etc/nix/nix.conf"
+    install -D -m 0644 "$board/nix/etc/dinit.d/nix-daemon" "$1/etc/dinit.d/nix-daemon"
+    runtime=$(cat "$seed/runtime-path")
+    for tool in nix nix-store; do
+        ln -s "$runtime/bin/$tool" "$1/usr/bin/$tool"
+    done
+    printf '%s\n' 'waits-for = nix-daemon' >> "$1/etc/dinit.d/boot"
+fi
 if [ "${MELKOR_PC_MINIMAL:-0}" = 1 ]; then
     sed -i '/^waits-for = seatd$/d' "$1/etc/dinit.d/boot"
     printf '%s\n' 'Melkor Linux PC. Use iwctl para configurar o Wi-Fi.' > "$1/etc/motd"

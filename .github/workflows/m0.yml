@@ -46,7 +46,7 @@ jobs:
         run: |
           imagens=true
           if git cat-file -e "${BASE}^{commit}" 2>/dev/null &&
-            git diff --quiet "$BASE" HEAD -- Makefile core/ apps/ scripts/ tests/ .github/; then
+            git diff --quiet "$BASE" HEAD -- Makefile core/ apps/ nix/ scripts/ tests/ .github/; then
             imagens=false
           fi
           printf 'imagens=%s\n' "$imagens" >> "$GITHUB_OUTPUT"
@@ -86,8 +86,9 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           alvo: ${{ matrix.board }}
+          nix: 'true'
       - name: Construir a imagem
-        run: make image BOARD=${{ matrix.board }}
+        run: make image-nix BOARD=${{ matrix.board }}
       - name: Conferir o disco A/B
         if: matrix.board == 'm1'
         run: make check-m1

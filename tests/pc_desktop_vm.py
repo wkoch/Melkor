@@ -63,7 +63,8 @@ def start_graphical_login(console, qmp, run, passwords):
     type_keys(qmp, passwords[0].decode("ascii") + "\n", hold=120)
 
 
-def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords, firefox_digest=None):
+def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords, firefox_digest=None,
+            nix_phase=None):
     BOOT["login"](console, b"melkor", passwords[0], rb"^[^\n]*\$ ")
     if firefox_digest:
         console.send(b"stty -echo; su -")
@@ -123,6 +124,8 @@ def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwo
             test_firefox(console, qmp, run, audio)
         if chromium:
             test_chromium(console, qmp, run, audio)
+        if nix_phase:
+            test_nix_profile(console, passwords, nix_phase)
         if graphical:
             guest(console, 'for process in /proc/[0-9]*; do '
                   'if tr "\\000" " " < "$process/cmdline" | grep -q "^/opt/.* /opt/melkor-desktop/usr/bin/umbriel -c "; '
@@ -139,6 +142,41 @@ def desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwo
     finally:
         with suppress(RuntimeError):
             qmp("screendump", filename=str(run / "tela-final.ppm"))
+
+
+def test_nix_profile(console, passwords, phase):
+    if phase == "recuperacao":
+        guest(console, "grep -qw rauc.slot=A /proc/cmdline && grep -qx persistente ~/nix-teste.txt && "
+              "test ! -S /nix/var/nix/daemon-socket/socket && test -x /usr/bin/luciole")
+        return
+
+    guest(console, "for attempt in $(seq 1 60); do test -S /nix/var/nix/daemon-socket/socket && exit 0; "
+          "sleep 1; done; dinitctl status nix-daemon; exit 1")
+    if phase == "instalacao":
+        guest(console, "grep -qw rauc.slot=A /proc/cmdline && echo persistente > ~/nix-teste.txt")
+        guest(console, "melkor instalar nushell && melkor instalar firefox")
+        guest(console, 'profile="$HOME/.local/share/melkor/nix-profile"; '
+              'target=$(readlink "$profile"); gen=${target%-link}; gen=${gen##*-}; '
+              'test -n "$gen" && melkor remover nushell && test ! -x "$profile/bin/nu" && '
+              'melkor voltar "nix:$gen" && test -x "$profile/bin/nu"')
+        guest(console, WAYLAND + "melkor executar firefox --headless --screenshot /tmp/nix-firefox.png "
+              "'data:text/html,%3Ch1%3EMelkor%3C/h1%3E' && test -s /tmp/nix-firefox.png")
+    else:
+        guest(console, "grep -qw rauc.slot=B /proc/cmdline && grep -qx persistente ~/nix-teste.txt")
+    guest(console, "melkor executar nushell -c '[1 2 3] | math sum' | grep -qx 6")
+
+    console.send(b"stty -echo; su -")
+    console.expect(rb"^Password: ?", "senha root do laboratório")
+    console.send(passwords[1])
+    console.expect(rb"^[^\n]*# ", "sessão root do laboratório")
+    if phase == "instalacao":
+        guest(console, "melkor-boot set-primary B && sync")
+    else:
+        guest(console, "mv /persist/nix /persist/nix-teste && ln -s /nix-indisponivel /persist/nix && "
+              "melkor-boot set-primary A && sync")
+    console.send(b"exit")
+    console.expect(rb"^[^\n]*\$ ", "retorno ao usuário comum")
+    guest(console, "stty echo")
 
 
 def test_luciole(console, qmp, run):
@@ -275,14 +313,17 @@ def test_chromium(console, qmp, run, audio):
             require_audio_stream(console, process)
 
 
-def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwords=(b"melkor",), firefox_layer=None):
+def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwords=(b"melkor",), firefox_layer=None,
+             state=None, nix_phase=None):
     code, variables = BOOT["find_firmware"](SimpleNamespace(
         ovmf_code=Path(code) if (code := os.environ.get("OVMF_CODE")) else None,
         ovmf_vars=Path(variables) if (variables := os.environ.get("OVMF_VARS")) else None))
-    disk = run / "disk.img"
-    variables_copy = run / "OVMF_VARS.fd"
-    subprocess.run(["cp", "--reflink=auto", "--sparse=always", "--", image, disk], check=True)
-    shutil.copyfile(variables, variables_copy)
+    state = state or run
+    disk = state / "disk.img"
+    variables_copy = state / "OVMF_VARS.fd"
+    if not disk.exists():
+        subprocess.run(["cp", "--reflink=auto", "--sparse=always", "--", image, disk], check=True)
+        shutil.copyfile(variables, variables_copy)
     qemu = os.environ.get("QEMU_SYSTEM") or shutil.which("qemu-system-x86_64", path=BOOT["SYSTEM_PATH"])
     if not qemu:
         raise RuntimeError("QEMU não está no PATH.")
@@ -301,8 +342,10 @@ def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwo
         def drive(path, options):
             return f"file={str(path).replace(',', ',,')},format=raw,{options}"
         memory = "4096" if chromium else ("2048" if apps else "1024")
+        network = (["-netdev", "user,id=nixnet,ipv6=off", "-device", "virtio-net-pci,netdev=nixnet"]
+                   if nix_phase == "instalacao" else ["-nic", "none"])
         command = [qemu, "-machine", "q35", "-accel", accel, "-m", memory, "-display", "none",
-                   "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
+                   "-serial", "stdio", "-monitor", "none", *network, "-no-reboot",
                    "-qmp", f"unix:{monitor},server=on,wait=off",
                    "-drive", drive(code, "if=pflash,unit=0,readonly=on"),
                    "-drive", drive(variables_copy, "if=pflash,unit=1"),
@@ -340,8 +383,9 @@ def run_test(image, run, apps, chromium, umbriel, audio, graphical=False, passwo
                         qmp("qmp_capabilities")
                         time.sleep(5)
                         qmp("screendump", filename=str(run / "00-boot.ppm"))
-                        with BOOT["serial_console"](vm, log, 120) as console:
-                            desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords, firefox_digest)
+                        with BOOT["serial_console"](vm, log, 900 if nix_phase == "instalacao" else 180) as console:
+                            desktop(console, qmp, run, apps, chromium, umbriel, audio, graphical, passwords,
+                                    firefox_digest, nix_phase)
                         qmp("quit")
                         vm.wait(timeout=10)
             finally:
@@ -377,6 +421,7 @@ def main():
     parser.add_argument("--audio", action="store_true")
     parser.add_argument("--graphical-login", action="store_true")
     parser.add_argument("--firefox-layer", type=Path)
+    parser.add_argument("--nix-apps", action="store_true")
     parser.add_argument("--root-password-file", type=Path)
     args = parser.parse_args()
     if args.audio and not args.apps:
@@ -386,11 +431,23 @@ def main():
         if not args.apps or not args.root_password_file:
             parser.error("--firefox-layer requer --apps e --root-password-file.")
         passwords += (args.root_password_file.read_bytes().strip(),)
+    if args.nix_apps:
+        if not args.apps or not args.graphical_login or not args.root_password_file or args.firefox_layer:
+            parser.error("--nix-apps requer --apps, --graphical-login e --root-password-file e usa o próprio perfil.")
+        passwords += (args.root_password_file.read_bytes().strip(),)
     args.log_dir.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="desktop-", dir=args.log_dir)).resolve()
     print(f"Evidências em {run}", flush=True)
     umbriel = args.umbriel or args.graphical_login
-    run_test(args.image, run, args.apps, args.chromium, umbriel, args.audio, args.graphical_login, passwords, args.firefox_layer)
+    if args.nix_apps:
+        for phase in ("instalacao", "persistencia", "recuperacao"):
+            evidence = run / phase
+            evidence.mkdir()
+            run_test(args.image, evidence, args.apps, args.chromium, umbriel, args.audio, args.graphical_login,
+                     passwords, state=run, nix_phase=phase)
+    else:
+        run_test(args.image, run, args.apps, args.chromium, umbriel, args.audio, args.graphical_login, passwords,
+                 args.firefox_layer)
     tested = "Alacritty com Nushell e Firefox ESR" if args.apps else "foot"
     if args.graphical_login and args.apps:
         tested += ", Luciole via atalho e D-Bus"

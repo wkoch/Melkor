@@ -18,7 +18,11 @@ func main() {
 }
 
 func run(args []string, replace func(string, []string, []string) error) error {
-	const usage = "Uso: melkor instalar <nome> | melkor atualizar | melkor importar | melkor importar-firefox | melkor origem firefox | melkor executar <nome> [argumentos] | melkor remover <nome> | melkor geracoes | melkor voltar <geração> | melkor shell [argumentos] | melkor catalogo | melkor receita"
+	return runWithNix(args, replace, defaultNixApps())
+}
+
+func runWithNix(args []string, replace func(string, []string, []string) error, nix nixApps) error {
+	const usage = "Uso: melkor instalar <nome> [--nativo] | melkor atualizar | melkor importar | melkor importar-firefox | melkor origem firefox | melkor executar <nome> [argumentos] | melkor remover <nome> | melkor geracoes | melkor voltar <geração|nix:número> | melkor shell [argumentos] | melkor catalogo | melkor receita"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println(usage)
 		return nil
@@ -30,11 +34,29 @@ func run(args []string, replace func(string, []string, []string) error) error {
 	switch args[0] {
 	case "instalar":
 		if len(args) == 2 && args[1] != "" {
+			if nix.catalog != "" && nixProgram(args[1]) != "" {
+				_, native, err := readProfile(profile)
+				if err != nil {
+					return err
+				}
+				if _, exists := native[args[1]]; !exists {
+					return nix.install(profile, args[1])
+				}
+			}
+			return update(profile, args[1], build)
+		}
+		if len(args) == 3 && args[2] == "--nativo" && args[1] != "" {
 			return update(profile, args[1], build)
 		}
 	case "atualizar":
 		if len(args) == 1 {
-			return update(profile, "", build)
+			if err := update(profile, "", build); err != nil {
+				return err
+			}
+			if nix.hasProfile(profile) {
+				return nix.command(profile, "upgrade", "--all", "--no-update-lock-file")
+			}
+			return nil
 		}
 	case "importar":
 		return importPackage(profile, args[1:], packageOutput)
@@ -46,18 +68,46 @@ func run(args []string, replace func(string, []string, []string) error) error {
 		}
 	case "executar":
 		if len(args) >= 2 {
+			if program := nix.executable(profile, args[1]); program != "" {
+				_, native, err := readProfile(profile)
+				if err != nil {
+					return err
+				}
+				if _, exists := native[args[1]]; !exists {
+					return replace(program, append([]string{program}, args[2:]...), os.Environ())
+				}
+			}
 			return runPackage(profile, args[1], args[2:], replace)
 		}
 	case "remover":
 		if len(args) == 2 {
+			if nix.executable(profile, args[1]) != "" {
+				_, native, err := readProfile(profile)
+				if err != nil {
+					return err
+				}
+				if _, exists := native[args[1]]; !exists {
+					return nix.command(profile, "remove", args[1])
+				}
+			}
 			return removeFromProfile(profile, args[1])
 		}
 	case "geracoes":
 		if len(args) == 1 {
-			return listGenerations(profile, os.Stdout)
+			if err := listGenerations(profile, os.Stdout); err != nil {
+				return err
+			}
+			if nix.hasProfile(profile) {
+				fmt.Println("Gerações Nix (melkor voltar nix:<número>):")
+				return nix.command(profile, "history")
+			}
+			return nil
 		}
 	case "voltar":
 		if len(args) == 2 {
+			if generation, ok := strings.CutPrefix(args[1], "nix:"); ok {
+				return nix.rollback(profile, generation)
+			}
 			return restoreGeneration(profile, args[1], packageOutput)
 		}
 	case "catalogo":
@@ -69,10 +119,20 @@ func run(args []string, replace func(string, []string, []string) error) error {
 		shell := filepath.Join(bin, "nu")
 		if _, err := os.Stat(shell); errors.Is(err, os.ErrNotExist) {
 			shell = "/bin/sh"
+			if program := nix.executable(profile, "nushell"); program != "" {
+				shell = program
+			} else if nix.catalog != "" {
+				if _, err := os.Stat("/usr/bin/nu"); err == nil {
+					shell = "/usr/bin/nu"
+				}
+			}
 		} else if err != nil {
 			return err
 		}
 		searchPath := bin
+		if nix.hasProfile(profile) {
+			searchPath += ":" + filepath.Join(profile, "nix-profile/bin")
+		}
 		if inherited := os.Getenv("PATH"); inherited != "" {
 			searchPath += string(os.PathListSeparator) + inherited
 		}

@@ -96,6 +96,8 @@ Integrar a toolchain pretendida, utilitários selecionados, sessão dinit, Mesa,
 
 ## M3 — Perfil nativo e estação de trabalho
 
+O catálogo Nix do PC e os comandos de perfil estão implementados no checkout. A adoção na próxima candidata depende do build duplo do PC Core e da prova de instalação, execução, retorno do perfil, persistência A/B e recuperação do desktop sem o store. [Procedimento Nix](TESTES.md#imagens-e-perfis-nix)
+
 Implementar catálogo selecionado, receitas fixadas, build isolado e ativação atômica por perfil. Executar o primeiro ciclo completo com um aplicativo pequeno. Adicionar os aplicativos da tabela de arquitetura, priorizando Rhun, Git e servidores de linguagem. Cobrir falha de build, falta de espaço, instalações concorrentes e retorno a um perfil anterior. A ajuda de IA na criação de receitas entra depois que uma receita conhecida puder percorrer o fluxo sem IA.
 
 ### Validação inicial do perfil

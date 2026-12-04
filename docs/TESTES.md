@@ -100,6 +100,21 @@ Para testar o RAUC nesse disco, use o procedimento de credenciais descartáveis 
 
 ## Perfil de aplicativos do PC
 
+### Imagens e perfis Nix
+
+Execute `make verify-image-nix BOARD=pc OUT=out/pc-nix-verificar` em um host x86-64 com Nix 2.18 ou posterior, GNU Make e espaço para dois builds. Confira os manifestos produzidos em `OUT-primeiro` e `OUT-segundo`. As compilações usam saídas distintas e compartilham apenas insumos fixados, incluindo a árvore do runtime Nix. O teste compara as imagens antes da assinatura. A ISO final e o bundle assinado passam pelos respectivos testes de instalação e atualização.
+
+Com uma imagem Desktop construída por `make image-nix BOARD=pc` e um disco virtual preparado por `make pc-disk` com as credenciais descartáveis do laboratório, execute:
+
+```sh
+make test-pc-desktop OUT=out/pc-desktop PC_DESKTOP_APPS=1 PC_DESKTOP_LOGIN=1 \
+  PC_NIX_APPS=1 ROOT_PASSWORD_FILE=/caminho/senha-descartavel
+```
+
+O executor precisa de QEMU, OVMF e acesso HTTPS à origem fixada de Nixpkgs e ao cache de binários. No slot A, a conta comum instala Nushell e Firefox ESR, abre uma página em modo headless e remove e restaura o Nushell usando o histórico do perfil. No slot B, com a rede desligada, o aplicativo e o documento continuam acessíveis. Por fim, o executor torna o caminho do store indisponível no disco virtual, volta ao slot A e exige login gráfico, Umbriel, Noctalia, Luciole e o console de recuperação. As três fases conservam o mesmo disco virtual e o mesmo estado UEFI.
+
+Na implementação inicial, os testes Go direcionados e os testes dos scripts passaram localmente. `make test` encontrou o bloqueio de sockets TCP locais deste ambiente nos testes HTTPS existentes. `make image-nix` encontrou a ausência de Nix no `PATH`. A comparação das imagens e os três boots da candidata ainda precisam ser executados.
+
 Prepare as camadas em um host com Podman rootless, Python 3.11+ e curl. O cache guarda APKs, DEBs e arquivos dos fornecedores com SHA-256 fixado em `apps/desktop/`. A rede é usada para obter as entradas e as imagens OCI no primeiro build. Os contêineres de montagem e compilação rodam sem rede.
 
 ```sh

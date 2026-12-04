@@ -54,10 +54,15 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           alvo: pc-core
+          nix: 'true'
       - name: Construir e verificar PC Core
         run: |
-          bash .github/scripts/medir-build.sh out/medicoes/pc-core.csv make image BOARD=pc OUT=out/pc-core
+          bash .github/scripts/medir-build.sh out/medicoes/pc-core.csv make image-nix BOARD=pc OUT=out/pc-core
           bash .github/scripts/verificar-pc.sh out/pc-core "$MELKOR_CORE_REVISION"
+      - name: Repetir o build sem objetos compilados compartilhados
+        run: |
+          make image-nix BOARD=pc OUT=out/pc-core-repeticao MELKOR_CCACHE_DIR=
+          diff -u out/pc-core/SHA256SUMS out/pc-core-repeticao/SHA256SUMS
       - name: Guardar o PC Core para uso no instalador
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,6 +85,8 @@ jobs:
           name: melkor-pc-core-evidencias
           path: |
             out/pc-core/build.log
+            out/pc-core-repeticao/build.log
+            out/pc-core-repeticao/SHA256SUMS
             out/medicoes/pc-core.csv
           retention-days: 7
 
@@ -95,6 +102,7 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           alvo: installer
+          nix: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: melkor-pc-core-candidato
@@ -103,7 +111,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$(cat out/pc-core/COMMIT)"
           (cd out/pc-core/build/images && sha256sum -c ../../SHA256SUMS)
-          bash .github/scripts/medir-build.sh out/medicoes/installer.csv make image BOARD=installer OUT=out/installer
+          bash .github/scripts/medir-build.sh out/medicoes/installer.csv make image-nix BOARD=installer OUT=out/installer
           make installer-iso PC_OUT=out/pc-core OUT=out/installer
           (cd out/installer && sha256sum melkor-installer.iso > ISO.SHA256SUMS)
       - name: Instalar em NVMe virtual e iniciar pelos slots A e B
@@ -152,6 +160,7 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           alvo: pc-desktop
+          nix: 'true'
       - name: Identificar entradas do cache de compilação
         if: inputs.cache_compilador
         id: ccache
@@ -212,7 +221,7 @@ jobs:
       - name: Construir e verificar PC Desktop
         run: |
           (cd out/camadas && sha256sum -c SHA256SUMS)
-          bash .github/scripts/medir-build.sh out/medicoes/pc-desktop.csv make image BOARD=pc OUT=out/pc-desktop \
+          bash .github/scripts/medir-build.sh out/medicoes/pc-desktop.csv make image-nix BOARD=pc OUT=out/pc-desktop \
             MELKOR_PC_DESKTOP_LAYER="$PWD/out/camadas/desktop.tar.gz" \
             MELKOR_PC_CHROMIUM_LAYER="$PWD/out/camadas/chromium.tar.gz" \
             MELKOR_PC_SESSION_LAYER="$PWD/out/camadas/sessao.tar.gz"
@@ -257,6 +266,8 @@ jobs:
           make test-pc-desktop OUT=out/pc-desktop PC_DESKTOP_APPS=1 PC_DESKTOP_CHROMIUM=1 \
             PC_DESKTOP_AUDIO=1 PC_DESKTOP_LOGIN=1 PC_FIREFOX_LAYER="$PWD/out/firefox/firefox.squashfs" \
             ROOT_PASSWORD_FILE="$lab/root-password"
+          make test-pc-desktop OUT=out/pc-desktop PC_DESKTOP_APPS=1 PC_DESKTOP_LOGIN=1 \
+            PC_NIX_APPS=1 ROOT_PASSWORD_FILE="$lab/root-password"
           (cd out/pc-desktop/build/images && sha256sum -c ../../SHA256SUMS)
           (cd out/firefox && sha256sum -c SHA256SUMS)
       - name: Preparar os arquivos testados para assinatura

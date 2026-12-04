@@ -1,0 +1,4 @@
+type = process
+command = /usr/bin/melkor-storage nix
+depends-on = persist
+restart = false
