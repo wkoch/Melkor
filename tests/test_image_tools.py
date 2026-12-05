@@ -133,10 +133,12 @@ class BundleTest(unittest.TestCase):
 
     def test_cli_pc_seleciona_capacidade_e_compatibilidade_proprias(self):
         argv = ["bundle-m1.py", str(self.build), "--pc", "--cert", str(self.cert), "--key", str(self.key),
+                "--host-bin", str(self.build / "confiavel"),
                 "--keyring", str(self.cert), "--version", "1.0", "--output", str(self.output)]
         with patch.object(sys, "argv", argv), patch.object(bundle, "create_bundle") as create:
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(bundle.main(), 0)
+        self.assertEqual(create.call_args.args[0], self.build / "confiavel/rauc")
         self.assertEqual(create.call_args.args[-2:], ("melkor-pc-limine-x86_64", 2 * 1024 ** 3))
 
     def test_recusa_entradas_invalidas_e_limpa_assinatura_incompleta(self):

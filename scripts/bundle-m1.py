@@ -49,6 +49,7 @@ def create_bundle(rauc, image, certificate, key, keyring, version, output, compa
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
+    parser.add_argument("--host-bin", type=Path, help="Diretório de ferramentas confiáveis para assinar um artefato recebido.")
     parser.add_argument("--pc", action="store_true", help="Gera um bundle para o layout PC de 2 GiB por slot.")
     parser.add_argument("--cert", type=Path, required=True)
     parser.add_argument("--key", type=Path, required=True)
@@ -58,7 +59,8 @@ def main():
     args = parser.parse_args()
     try:
         config = (PC_COMPATIBLE, PC_SLOT_SIZE) if args.pc else (COMPATIBLE, SLOT_SIZE)
-        create_bundle(args.build / "host/bin/rauc", args.build / "images/rootfs.squashfs",
+        host = args.host_bin or args.build / "host/bin"
+        create_bundle(host / "rauc", args.build / "images/rootfs.squashfs",
                       args.cert, args.key, args.keyring, args.version, args.output, *config)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)

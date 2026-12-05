@@ -7,6 +7,8 @@ PC_DESKTOP_CACHE ?= out/cache/pc-desktop
 PC_DESKTOP_LAYER ?= out/pc-desktop.layer.tar.gz
 PC_CHROMIUM_LAYER ?= out/pc-chromium.layer.tar.gz
 PC_SESSION_LAYER ?= out/pc-session.layer.tar.gz
+NIX ?= nix
+NIX_FLAGS = --extra-experimental-features 'nix-command flakes'
 
 ifeq ($(BOARD),pc)
 ifeq ($(strip $(MELKOR_PC_DESKTOP_LAYER) $(MELKOR_PC_CHROMIUM_LAYER) $(MELKOR_PC_SESSION_LAYER)),)
@@ -32,11 +34,31 @@ check-env:
 image:
 	$(BUILD_ENV) env MELKOR_RAUC_KEYRING="$(MELKOR_RAUC_KEYRING)" MELKOR_LAB_ROOT_HASH_FILE="$(MELKOR_LAB_ROOT_HASH_FILE)" \
 		MELKOR_CHANNEL_PUBLIC_KEY="$(MELKOR_CHANNEL_PUBLIC_KEY)" MELKOR_CORE_REVISION="$(MELKOR_CORE_REVISION)" \
+		MELKOR_CCACHE_DIR="$(MELKOR_CCACHE_DIR)" \
 		MELKOR_PC_MINIMAL="$(MELKOR_PC_MINIMAL)" \
 		MELKOR_PC_DESKTOP_LAYER="$(MELKOR_PC_DESKTOP_LAYER)" \
 		MELKOR_PC_CHROMIUM_LAYER="$(MELKOR_PC_CHROMIUM_LAYER)" \
 		MELKOR_PC_SESSION_LAYER="$(MELKOR_PC_SESSION_LAYER)" \
+		MELKOR_PC_NIX_RUNTIME="$(MELKOR_PC_NIX_RUNTIME)" \
 		./scripts/build-image.sh "$(OUT)" "$(BOARD)"
+
+.PHONY: image-nix verify-image-nix
+image-nix:
+	+@set -eu; \
+	if [ "$(BOARD)" = pc ]; then \
+		keep="$$(mktemp -d)"; \
+		trap 'rm -rf -- "$$keep"' EXIT; \
+		$(NIX) $(NIX_FLAGS) build --no-update-lock-file --out-link "$$keep/runtime" "path:$(CURDIR)/nix#nix-runtime"; \
+		runtime="$$(readlink -f -- "$$keep/runtime")"; \
+	else runtime=; fi; \
+	$(NIX) $(NIX_FLAGS) develop --no-update-lock-file "path:$(CURDIR)/nix#buildroot" --command \
+		make image BUILD_ENV= BOARD="$(BOARD)" OUT="$(OUT)" MELKOR_PC_NIX_RUNTIME="$$runtime"
+
+verify-image-nix:
+	+@set -eu; \
+	$(MAKE) image-nix MELKOR_CCACHE_DIR= OUT="$(OUT)-primeiro"; \
+	$(MAKE) image-nix MELKOR_CCACHE_DIR= OUT="$(OUT)-segundo"; \
+	diff -u "$(OUT)-primeiro/SHA256SUMS" "$(OUT)-segundo/SHA256SUMS"
 
 .PHONY: pc-desktop-layer pc-chromium-layer pc-session-layer
 pc-desktop-layer:
@@ -130,7 +152,9 @@ test-pc-desktop:
 	$(BUILD_ENV) python3 tests/pc_desktop_vm.py "$(OUT)/melkor-pc.img" --log-dir "$(OUT)/desktop-tests" \
 		$(if $(filter 1,$(PC_DESKTOP_APPS)),--apps) $(if $(filter 1,$(PC_DESKTOP_CHROMIUM)),--chromium) \
 		$(if $(filter 1,$(PC_DESKTOP_UMBRIEL)),--umbriel) $(if $(filter 1,$(PC_DESKTOP_AUDIO)),--audio) \
-		$(if $(filter 1,$(PC_DESKTOP_LOGIN)),--graphical-login)
+		$(if $(filter 1,$(PC_DESKTOP_LOGIN)),--graphical-login) \
+		$(if $(filter 1,$(PC_NIX_APPS)),--nix-apps --root-password-file "$(ROOT_PASSWORD_FILE)") \
+		$(if $(PC_FIREFOX_LAYER),--firefox-layer "$(PC_FIREFOX_LAYER)" --root-password-file "$(ROOT_PASSWORD_FILE)")
 
 tools:
 	mkdir -p out/tools

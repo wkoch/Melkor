@@ -16,10 +16,6 @@ Use `KCOV=/caminho/do/kcov` se o executável estiver fora do `PATH`. No Bazzite,
 
 Os casos de maior risco verificam downloads HTTPS e rejeitam redirecionamento para HTTP, fonte com hash divergente e resposta acima do limite de 512 MiB. O preparo do Buildroot confere o commit antes de publicar o bundle ou executar suas receitas. Também exercitamos rejeição de artefato, perfil concorrente, falta de espaço simulada, preservação da geração ativa e imagens com partições ou slots incorretos. Os testes locais usam fontes e perfis temporários. Os testes de boot operam sobre discos virtuais.
 
-Em 20 de novembro de 2026, `make test` passou no Bazzite com 85,9% em Go, 95,0% em Python e 95,7% em Shell. Relatórios em `out/coverage/test-z0s8sadd/`. A compilação real de `melkor instalar nushell` passou com Podman rootless. Uma segunda execução, com `melkor atualizar` e um SHA-256 divergente no catálogo de teste, rejeitou a fonte antes da extração e preservou a geração e o binário ativos. Logs em `out/nushell-cobertura.UGhjQr/`.
-
-Em 22 de novembro de 2026, `make test TEST_PYTHON=out/test-venv/bin/python KCOV=$PWD/out/host-tools/kcov` passou no Bazzite, com kcov 43 extraído do RPM Fedora 45 e `coverage.py` 7.17.3 no ambiente virtual do projeto. Resultado: 80,7% em Go (1523/1888 instruções), 91,8% em Python e 97,7% em Shell. Relatórios em `out/coverage/test-*/`. Os 56 testes Python passaram sem o wrapper kcov, e a suíte completa também passou com ele.
-
 | Caso | Ação | Resultado observável |
 | --- | --- | --- |
 | Boot mínimo | Iniciar pelo disco, aguardar login serial e consultar o convidado. | Identidade Melkor, dinit como PID 1 e rootfs somente para leitura. Timeout ou atributo incorreto gera falha. |
@@ -100,6 +96,19 @@ Para testar o RAUC nesse disco, use o procedimento de credenciais descartáveis 
 
 ## Perfil de aplicativos do PC
 
+### Imagens e perfis Nix
+
+Execute `make verify-image-nix BOARD=pc OUT=out/pc-nix-verificar` em um host x86-64 com Nix 2.18 ou posterior, GNU Make e espaço para dois builds. Confira os manifestos produzidos em `OUT-primeiro` e `OUT-segundo`. As compilações usam saídas distintas e compartilham apenas insumos fixados, incluindo a árvore do runtime Nix. O teste compara as imagens antes da assinatura. A ISO final e o bundle assinado passam pelos respectivos testes de instalação e atualização.
+
+Com uma imagem Desktop construída por `make image-nix BOARD=pc` e um disco virtual preparado por `make pc-disk` com as credenciais descartáveis do laboratório, execute:
+
+```sh
+make test-pc-desktop OUT=out/pc-desktop PC_DESKTOP_APPS=1 PC_DESKTOP_LOGIN=1 \
+  PC_NIX_APPS=1 ROOT_PASSWORD_FILE=/caminho/senha-descartavel
+```
+
+O executor precisa de QEMU, OVMF e acesso HTTPS à origem fixada de Nixpkgs e ao cache de binários. No slot A, a conta comum instala Nushell e Firefox ESR, abre uma página em modo headless e remove e restaura o Nushell usando o histórico do perfil. No slot B, com a rede desligada, o aplicativo e o documento continuam acessíveis. Por fim, o executor torna o caminho do store indisponível no disco virtual, volta ao slot A e exige login gráfico, Umbriel, Noctalia, Luciole e o console de recuperação. As três fases conservam o mesmo disco virtual e o mesmo estado UEFI.
+
 Prepare as camadas em um host com Podman rootless, Python 3.11+ e curl. O cache guarda APKs, DEBs e arquivos dos fornecedores com SHA-256 fixado em `apps/desktop/`. A rede é usada para obter as entradas e as imagens OCI no primeiro build. Os contêineres de montagem e compilação rodam sem rede.
 
 ```sh
@@ -120,7 +129,6 @@ O executor aciona o terminal e executa a expressão `[1 2 3] | math sum` com Nus
 O runtime usa os APKs do Cage 0.3.0-r0 e do greetd 0.10.3-r11 do Alpine 3.24. O SDK descartável compila o cliente Wayland do Noctalia Greeter 1.7.1 com os APKs fixados no lock. O patch do Melkor declara os cabeçalhos gerados dos protocolos Wayland como dependências explícitas do cliente. A camada de sessão distribui o cliente do greeter e seus ativos. O patchelf do Buildroot ajusta os interpretadores do greeter, do Cage, do greetd e do auxiliar `unix_chkpwd` do Linux-PAM. Somente root pode executar o auxiliar no sistema instalado. [Noctalia Greeter 1.7.1](https://github.com/noctalia-dev/noctalia-greeter/releases/tag/v1.7.1)
 
 A camada de sessão também compila o Luciole 0.1.0, fixado no commit `bae75c541ce1d863438d013f1f157b0db85e87df`. O SDK usa o APK de `wayland-protocols` 1.49 para obter os XMLs na compilação. O aplicativo usa libarchive, libacl e LZ4 do runtime Alpine. Em modo gráfico com aplicativos, o executor verifica a associação `inode/directory`, aciona `Super+E`, confere o UID e verifica a ativação dos serviços `FileManager1` e `FileChooser` pelo D-Bus. O último teste consulta o backend do Luciole. O frontend dos portais e o GVfs exigem integração própria. [Empacotamento do Luciole](https://github.com/noctalia-dev/luciole/blob/bae75c541ce1d863438d013f1f157b0db85e87df/PACKAGING.md)
-
 
 ## Download HTTPS de atualizações do PC
 
@@ -165,8 +173,6 @@ cp out/pc-desktop/melkor-pc-limine-desktop.json publicacao/canal/
 Publique somente o JSON nessa pasta. A chave de assinatura fica no ambiente de assinatura. O assinador verifica a geração dentro do bundle RAUC e exige a presença do serviço de login gráfico. O cliente exige o campo assinado `profile=desktop` para finalizar pela rede. O teste Go abre um servidor TLS local, valida o manifesto e o hash do bundle e testa o isolamento em relação ao canal de atualização da base.
 
 Publique a ISO, seu SHA-256 e o bundle gerado por `make bundle-pc` na release versionada de `wkoch/Melkor`. Cada arquivo de uma release precisa ter menos de 2 GiB.
-
-Em 24 de novembro de 2026, a pré-release `pc-v0.1.0-alpha.6-desktop` publicou a ISO do instalador, a ISO Live, o bundle `melkor-pc-0.1.0-alpha.6.raucb` (revisão 2, perfil desktop) e o `SHA256SUMS`. `make bundle-pc` assinou o bundle com a chave RAUC oficial, e `rauc info` confirmou `CN = Melkor PC RAUC Stable`. `make test-installer` com esse bundle passou, com login gráfico, slots A e B e disco vizinho intacto. `make channel-pc CHANNEL_DESKTOP=1` gerou `melkor-pc-limine-desktop.json` com a URL da release e o SHA-256 do bundle. A assinatura Ed25519 do manifesto foi conferida com `openssl pkeyutl -verify` e a chave pública `core/board/pc/keys/channel.pem`. O manifesto ainda não foi publicado no canal desktop. [Limites do GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases#storage-and-bandwidth-quotas)
 
 Depois de conferir o download do bundle sem autenticação, execute `make channel-pc` com o mesmo `OUT`, `VERSION` e `KEYRING`. Em `BUNDLE_URL`, passe a URL HTTPS do bundle na tag versionada. Envie somente o `melkor-pc-limine-channel.json` assinado à release `pc-stable` do mesmo repositório. Essa release precisa aceitar a substituição do manifesto nas próximas publicações. Renove-o antes da validade de 90 dias ou ajuste `CHANNEL_DAYS`. Use a chave privada do canal só no ambiente de assinatura.
 
@@ -248,9 +254,7 @@ Para testar a falha de atualização, copie a receita para um catálogo temporá
 
 A suíte cria repositórios Git temporários e chaves SSH descartáveis. Ela cobre o teste e aceite de uma proposta, a cópia dos defaults para a geração seguinte, o push de uma branch contendo só a receita, a retomada do mesmo PR e a instalação a partir de uma tag assinada. Tags sem assinatura, com chave desconhecida, reapontadas para outra versão ou com receitas inválidas preservam o catálogo sincronizado anterior. O GitHub CLI é simulado nos testes e o Git faz o push para um repositório bare local.
 
-Em um catálogo publicado, a CI valida todos os JSONs e roda os testes de build e execução das receitas alteradas em Podman rootless. A prova local de ponta a ponta de 20 de novembro de 2026 usou HTTPS local, um aplicativo C compilado para musl, uma proposta aceita e um segundo perfil vazio que instalou o mesmo aplicativo e seus defaults a partir de uma tag assinada. O manifesto da segunda instalação está em `out/catalogo-real.YY5Efp/perfil-novo/atual/manifest.json`.
-
-O primeiro PR real, aberto e localizado novamente com `melkor receita publicar nushell`, alterou apenas `recipes/nushell.json`. A CI baixou e verificou o validador privado por SHA-256, compilou o CLI e passou pela compilação e pelos testes da receita Nushell 0.117.0 em Podman rootless. [PR #1](https://github.com/wkoch/Melkor-Recipes/pull/1) · [Execução no GitHub](https://github.com/wkoch/Melkor-Recipes/actions/runs/44789861496)
+Em um catálogo publicado, a CI valida todos os JSONs e roda os testes de build e execução das receitas alteradas em Podman rootless.
 
 ## Quad9 no resolvedor do sistema
 
@@ -266,7 +270,7 @@ Execute `make test-packages OUT=out/importacao RPM="$rpm" RPM_SHA256="$sha256"` 
 
 O executor gera um DEB de teste com uma dependência real e um `postinst` que exige apenas loopback. Testa a execução como usuário comum em uma raiz somente leitura, grava e reabre dados do aplicativo e verifica a preservação da geração ativa quando o checksum, a resolução de dependências ou a verificação do RPM falha. Também remove o DEB do perfil e verifica que seus dados persistem e que o RPM continua executável. Os logs e o relatório ficam em `OUT/package-tests/`.
 
-Para garantir isolamento também nos testes manuais, mantenha o armazenamento rootless normal do Podman e mude apenas `MELKOR_PERFIL`. A importação foi exercitada no host Bazzite. A inclusão de Podman e do CLI na imagem instalada e o lançamento gráfico ainda dependem dos respectivos marcos.
+Para garantir isolamento também nos testes manuais, mantenha o armazenamento rootless normal do Podman e mude apenas `MELKOR_PERFIL`.
 
 ## Retorno de gerações do perfil
 
@@ -281,5 +285,35 @@ Com uma cópia de um perfil que já contém Nushell, use `melkor geracoes` e gua
 - **Por alteração.** Executar testes unitários dos componentes afetados. Para o instalador, cobrir resolução de dependências, verificação de hashes, ativação de perfis e limpeza. Mudanças na composição do core executam o boot serial.
 - **Em imagem candidata.** Executar cenários A/B e testes gráficos. O executor inicial pode controlar QEMU e ler o console serial. Avaliar openQA quando houver interação de login, menus e diálogos que justifique automação visual. [Documentação do openQA](https://open.qa/docs/)
 - **Antes do uso diário.** Testar instalação a partir do zero, atualização da versão anterior e documentos representativos no WordCraft e GridCraft. Medir boot, memória ociosa e tempo para abrir terminal e editor em hardware identificado. Manter separadas as medições da VM e do equipamento real.
+
+### Candidatas do PC no GitHub Actions
+
+O workflow `Melkor` oferece os modos `boot`, `pc`, `desktop` e `testes`. Os runners Ubuntu 24.04 constroem com Buildroot, Podman rootless para as camadas e QEMU com OVMF para os testes. Nos PRs e em `main`, o workflow compara as entradas das imagens com a base do evento. Alterações em `publicacao/` e na documentação executam a cobertura e pulam a matriz de boot. As fontes ficam no cache do Actions e os hashes continuam sendo exigidos. As camadas prontas são guardadas com chave exata após a montagem e a gravação dos hashes. A promoção da imagem continua dependendo dos testes. O cache de `ccache` é opcional.
+
+Execute `gh workflow run m0.yml -f alvo=pc -f revisao_core=1 -f revisao_desktop=2 --ref <branch-revisada>` com `gh` autenticado. Compare a revisão proposta com a dos canais antes de assinar. O resumo de cada job do PC registra duração e menor espaço livre amostrado. As evidências incluem o CSV de espaço livre, o log de build e o console serial. O teste do instalador usa dois discos virtuais e verifica ambos os slots do destino e a integridade do vizinho. O teste do Desktop verifica a sessão e a importação do Firefox em uma cópia do disco. A rejeição de um hash, a abertura de uma página local e o retorno da camada exercitam o perfil de usuário dentro da mesma geração do core.
+
+Com o run concluído com sucesso, confira o SHA do commit revisado e obtenha os três artefatos que podem ser promovidos. Os artefatos da execução ficam disponíveis por sete dias. Use um diretório novo no ambiente de assinatura, com `gh`, `git` e `sha256sum`.
+
+```sh
+gh run view "$run" --json headSha,conclusion,url
+gh run download "$run" --name melkor-pc-instalador-testado --name melkor-pc-live-testada \
+  --name melkor-pc-desktop-testado --dir "$candidata"
+for dir in melkor-pc-instalador-testado melkor-pc-live-testada melkor-pc-desktop-testado; do
+    (cd "$candidata/$dir" && test "$(cat COMMIT)" = "$commit_revisado" && sha256sum -c SHA256SUMS) || exit 1
+done
+```
+
+Assine o SquashFS recebido usando RAUC 1.13, `mksquashfs`, `unsquashfs` e OpenSSL do ambiente de assinatura. Em `--host-bin`, informe o diretório das ferramentas confiáveis desse ambiente. Os artefatos da CI contêm dados, manifestos e hashes. O procedimento abaixo usa Python 3.11 ou posterior e o código de assinatura revisado.
+
+```sh
+python3 scripts/bundle-m1.py "$candidata/melkor-pc-desktop-testado" --pc \
+  --host-bin "$ferramentas" --cert "$cert" --key "$chave_rauc" --keyring "$chaveiro" \
+  --version "$versao" --output "$bundle"
+python3 scripts/channel-pc.py "$candidata/melkor-pc-desktop-testado" "$bundle" --desktop \
+  --host-bin "$ferramentas" --keyring "$chaveiro" --key "$chave_canal" \
+  --url "$url_https_do_bundle" --output "$manifesto"
+```
+
+Antes de promover o canal, execute `make test-installer OUT=… PC_DESKTOP_BUNDLE=…` com a ISO e o bundle assinados e teste a candidata no HP. O run do Actions valida o boot direto do Desktop e a instalação da base. O teste posterior aplica a atualização assinada sobre essa base e exercita a passagem para o Desktop.
 
 Cada execução deve registrar commit, hash da imagem, firmware, acelerador, parâmetros relevantes da VM, prazo, resultado e caminho do log serial. Em falha gráfica, capturar a tela e preservar o disco virtual para diagnóstico. Mencionar expressamente testes pendentes quando o ambiente carecer de firmware, rede, dependências de build ou acesso a virtualização.

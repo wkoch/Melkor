@@ -115,6 +115,11 @@ func restoreGeneration(profile, name string, podman packageBackend) error {
 				return fmt.Errorf("configuração indisponível na geração %s: %s", name, file)
 			}
 		}
+		if app.FirefoxSHA != "" {
+			if _, err := firefoxRuntime(profile, app.FirefoxSHA); err != nil {
+				return err
+			}
+		}
 		if app.Binary != nil {
 			if !validPackageImage(app.Binary.Image) || !validPackageEntry(app.Binary.Entry) {
 				return fmt.Errorf("manifesto de pacote inválido para %s", appName)

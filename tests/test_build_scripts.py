@@ -24,6 +24,7 @@ class BuildScriptsTest(unittest.TestCase):
             shutil.copy2(ROOT / "scripts" / name, cls.scripts)
         shutil.copytree(ROOT / "core" / "board", cls.project / "core" / "board", symlinks=True)
         shutil.copytree(ROOT / "core" / "configs", cls.project / "core" / "configs")
+        shutil.copytree(ROOT / "nix", cls.project / "nix")
         cls.stub = cls.work / "tool_stub.py"
         shutil.copyfile(ROOT / "tests/tool_stub.py", cls.stub)
         cls.stub.chmod(0o755)
@@ -50,6 +51,7 @@ source "$script" "$@"
         cls.app = cls.wrapper("app", """test() {
     case "$1" in
         -x|-S) [[ ${TEST_APP:-} = yes && "$*" != "-S /run/session/pulse/native" ]] || [[ ${TEST_PULSE:-} = yes ]] ;;
+        -f) if [[ $2 = /etc/nix/nix.conf ]]; then [[ ${TEST_NIX:-} = yes ]]; else builtin test "$@"; fi ;;
         *) builtin test "$@" ;;
     esac
 }
@@ -101,6 +103,7 @@ test() {
     case "$1" in
         -b) [[ $2 =~ ^/dev/vda[1-3]$ ]] ;;
         -x) if [[ $2 = /opt/melkor-desktop/usr/bin/umbriel ]]; then [[ ${TEST_UMBRIEL:-} ]]; else builtin test "$@"; fi ;;
+        -f) if [[ $2 = /etc/nix/nix.conf ]]; then [[ ${TEST_NIX:-} = yes ]]; else builtin test "$@"; fi ;;
         *) builtin test "$@" ;;
     esac
 }
@@ -193,6 +196,14 @@ source "$script" "$@"
         self.assertIn("não ativou BR2_DOWNLOAD_FORCE_CHECK_HASHES", text)
         self.assertFalse(any("show-info" in command for command in self.commands()))
 
+    def test_build_pode_reaproveitar_objetos_mantendo_saida_nova(self):
+        cache = self.out / "ccache"
+        self.run_script(self.scripts / "build-image.sh", "out/ccache-build", "m0", MELKOR_CCACHE_DIR=str(cache))
+        for target in ("olddefconfig", "ccache-stats"):
+            self.assertTrue(any(f"BR2_CCACHE_DIR={cache}" in command and command[-1] == target
+                                for command in self.commands()))
+        self.assertEqual((self.out / "ccache-build/ccache.txt").read_text(), "Hits: 0\n")
+
     def test_build_minimo_mantem_a_rede_e_rejeita_camadas_graficas(self):
         script = self.scripts / "build-image.sh"
         minimal = {"MELKOR_PC_MINIMAL": "1"}
@@ -220,6 +231,22 @@ source "$script" "$@"
         self.assertFalse((target / "etc/pam.d/greetd").exists())
         self.assertIn("iwctl", (target / "etc/motd").read_text())
         self.assertFalse((target / "usr/bin/melkor-desktop").exists())
+
+    def test_pc_inclui_nix_com_servico_independente_do_login(self):
+        board = self.project / "core/board/pc"
+        target = self.out / "pc"
+        shutil.copytree(board / "rootfs-overlay", target)
+        runtime = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-nix"
+        seed = self.out / "seed"
+        (seed / "store").mkdir(parents=True)
+        (seed / "store-paths").write_text(f"{runtime}\n")
+        (seed / "runtime-path").write_text(f"{runtime}\n")
+        (seed / "registration").write_text("registro\n")
+        self.run_script(board / "post-build.sh", target, MELKOR_PC_NIX_RUNTIME=seed)
+        self.assertEqual((target / "usr/bin/nix").readlink(), Path(runtime) / "bin/nix")
+        self.assertIn("waits-for = nix-daemon", (target / "etc/dinit.d/boot").read_text())
+        self.assertNotIn("nix-daemon", (target / "etc/dinit.d/console-local").read_text())
+        self.assertTrue((target / "usr/share/melkor-nix/catalogo/flake.lock").is_file())
 
     def test_preparo_host_cria_ou_reusa_container(self):
         not_inside = self.work / "host"
@@ -377,11 +404,18 @@ source "$script" "$@"
                              ("org.freedesktop.impl.portal.desktop.luciole", "--file-chooser-service")):
             (services / f"{name}.service").write_text(f"Exec=/opt/melkor-desktop/usr/bin/luciole {option}\n")
         subprocess.run(["tar", "-czf", layer, "-C", payload, "."], check=True)
+        chromium = self.out / "chromium.tar.gz"
+        payload.chmod(0o555)
+        try:
+            subprocess.run(["tar", "-czf", chromium, "-C", payload, "."], check=True)
+        finally:
+            payload.chmod(0o755)
         patchelf = host / "bin/patchelf"
         patchelf.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$TEST_BOOT_LOG"\n')
         patchelf.chmod(0o755)
         self.run_script(script, target, HOST_DIR=host, MELKOR_PC_DESKTOP_LAYER=layer,
-                        MELKOR_PC_CHROMIUM_LAYER=layer, MELKOR_PC_SESSION_LAYER=layer)
+                        MELKOR_PC_CHROMIUM_LAYER=chromium, MELKOR_PC_SESSION_LAYER=layer)
+        self.assertEqual((target / "opt/melkor-chromium").stat().st_mode & 0o700, 0o700)
         self.assertEqual((weston / "weston.ini").read_text(), "[core]\n[launcher]\n[launcher]\n")
         self.assertEqual((target / "usr/share/melkor/firefox.png").read_text(), "ícone")
         self.assertEqual((target / "usr/share/melkor/blanc.png").read_text(), "ícone")
@@ -562,6 +596,8 @@ source "$script" "$@"
         self.assertEqual(self.boot_log.read_text(), "/usr/bin/foot\n")
         self.run_script(self.app, binaries / "melkor-terminal", TEST_APP="yes")
         self.assertIn("alacritty --config-file /etc/xdg/alacritty/melkor.toml -e /usr/bin/nu", self.boot_log.read_text())
+        self.run_script(self.app, binaries / "melkor-terminal", TEST_APP="yes", TEST_NIX="yes")
+        self.assertIn(" -e /usr/bin/melkor shell", self.boot_log.read_text())
         self.run_script(self.app, binaries / "melkor-firefox", code=1)
         self.run_script(self.app, binaries / "melkor-firefox", TEST_APP="yes", HOME=self.out,
                         TEST_PULSE="yes",
@@ -665,7 +701,7 @@ source "$script" "$@"
             "rm -rf -- /tmp/melkor-simulado",
         ])
         self.boot_log.write_text("")
-        self.run_script(self.boot, file, TEST_UMBRIEL="1")
+        self.run_script(self.boot, file, TEST_UMBRIEL="1", TEST_NIX="yes", XDG_DATA_HOME="relativo")
         self.assertIn("melkor-session-exec umbriel -c /etc/xdg/melkor/umbriel.toml", self.boot_log.read_text())
         self.boot_log.write_text("")
         self.run_script(self.boot, file, "--weston", TEST_UMBRIEL="1")

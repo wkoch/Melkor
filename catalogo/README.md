@@ -1,6 +1,6 @@
 # Repositório de receitas do Melkor
 
-O repositório `Melkor-Recipes` usa `main` para as receitas revisadas. Cada aplicativo tem um JSON em `recipes/<nome>.json`. O modelo [validar-receitas.yml](validar-receitas.yml) vai em `.github/workflows/` do repositório de receitas. A CI usa um arquivo de fontes fixado por SHA-256 em uma pré-release do próprio catálogo. Com o token de leitura do job ela baixa somente esse arquivo, compila o CLI e testa as receitas alteradas no PR.
+O repositório `Melkor-Recipes` usa `main` para as receitas revisadas. Cada aplicativo tem um JSON em `recipes/<nome>.json`. O workflow `validar-receitas.yml` fica em `.github/workflows/` do repositório de receitas, onde é mantido. Este checkout não tem uma cópia dele. A CI usa um arquivo de fontes fixado por SHA-256 em uma pré-release do próprio catálogo. Com o token de leitura do job ela baixa somente esse arquivo, compila o CLI e testa as receitas alteradas no PR.
 
 O primeiro catálogo pode ser inicializado com [a receita validada do Nushell](../apps/recipes/nushell.json).
 

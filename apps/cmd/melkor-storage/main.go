@@ -30,8 +30,10 @@ func main() {
 		err = pcdisk.ApplyCredentials("/persist", "/etc/shadow", "/run/melkor", func(source, target string) error {
 			return syscall.Mount(source, target, "", syscall.MS_BIND, "")
 		})
+	case len(os.Args) == 2 && os.Args[1] == "nix":
+		err = startNix("/persist", "/nix", "/usr/share/melkor-nix", syscall.Mount, syscall.Exec)
 	default:
-		err = fmt.Errorf("uso: melkor-storage [credenciais]")
+		err = fmt.Errorf("uso: melkor-storage [credenciais|nix]")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

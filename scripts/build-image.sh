@@ -62,6 +62,13 @@ if [[ ${MELKOR_PC_MINIMAL:-0} == 1 ]]; then
 else
     "${buildroot_make[@]}" "melkor_${board}_defconfig"
 fi
+if [[ -n ${MELKOR_CCACHE_DIR:-} ]]; then
+    buildroot_make+=("BR2_CCACHE_DIR=$(realpath -m -- "$MELKOR_CCACHE_DIR")")
+    sed -i '/^# BR2_CCACHE is not set$/d' "$build/.config"
+    printf '%s\n' 'BR2_CCACHE=y' 'BR2_CCACHE_INITIAL_SETUP="--max-size=750M"' >> "$build/.config"
+    "${buildroot_make[@]}" olddefconfig
+    grep -Fx 'BR2_CCACHE=y' "$build/.config"
+fi
 for option in BR2_TOOLCHAIN_BUILDROOT_MUSL BR2_GCC_VERSION_14_X BR2_INIT_NONE \
     BR2_PACKAGE_DINIT BR2_PACKAGE_HOST_MELKOR_LIMINE "$rootfs_option" \
     BR2_DOWNLOAD_FORCE_CHECK_HASHES; do
@@ -71,6 +78,9 @@ for option in BR2_TOOLCHAIN_BUILDROOT_MUSL BR2_GCC_VERSION_14_X BR2_INIT_NONE \
     fi
 done
 "${buildroot_make[@]}"
+if [[ -n ${MELKOR_CCACHE_DIR:-} ]]; then
+    "${buildroot_make[@]}" ccache-stats > "$output/ccache.txt"
+fi
 "${buildroot_make[@]}" -s show-info > "$output/packages.json"
 
 toolchain="$build/host/bin/x86_64-buildroot-linux-musl"

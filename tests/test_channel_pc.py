@@ -23,8 +23,10 @@ class ChannelPCTest(unittest.TestCase):
             anchor = build / "rauc.pem"
             manifest = "[update]\ncompatible=melkor-pc-limine-x86_64\n"
             graphical = True
+            host = build / "host/bin"
 
             def extract(args, **_):
+                self.assertEqual(args[0], host / "rauc")
                 self.assertEqual(args[1], f"--keyring={anchor}")
                 self.assertEqual(args[3].read_bytes(), original.read_bytes())
                 args[4].mkdir()
@@ -56,10 +58,12 @@ class ChannelPCTest(unittest.TestCase):
                 with patch.object(sys, "argv", argv):
                     runpy.run_path(str(SCRIPT), run_name="__main__")
                 self.assertEqual(json.loads(output.read_text())["signature"], envelope["signature"])
-                with patch.object(sys, "argv", [*argv, "--desktop"]):
+                host = build / "trusted-bin"
+                with patch.object(sys, "argv", [*argv, "--desktop", "--host-bin", str(host)]):
                     runpy.run_path(str(SCRIPT), run_name="__main__")
                 desktop = json.loads(b64decode(json.loads(output.read_text())["payload"]))
                 self.assertEqual(desktop["profile"], "desktop")
+                host = build / "host/bin"
                 graphical = False
                 with self.assertRaises(subprocess.CalledProcessError):
                     sign(build, original, anchor, key, actual["url"], 1, desktop=True)

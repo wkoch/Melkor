@@ -1,6 +1,6 @@
 # Padrões da primeira instalação
 
-Este documento define o perfil de instalação para os PCs pessoais do William. O instalador de disco real pertence ao M4. A integração do leitor de digitais e dos navegadores depende da sessão Wayland do M2 e do perfil de aplicativos do M3.
+Este documento define o perfil de instalação para os PCs pessoais do William. O instalador de disco inteiro já existe (M4). A validação no notebook e a integração do leitor de digitais ainda estão pendentes.
 
 ## Teste de hardware pelo pendrive
 
@@ -45,7 +45,7 @@ Se você instalou a ISO pública `pc-v0.1.0-alpha.4-core`, aplique o bundle dire
 melkor-core-update --https https://github.com/wkoch/Melkor/releases/download/pc-v0.1.0-alpha.5-desktop/melkor-pc-0.1.0-alpha.5-desktop.raucb e55d38298c28df7d446961e90602e65a562511df3a60e47f26e89b8bd2235957
 ```
 
-Para instalar pelo pendrive, copie o arquivo local assinado `melkor-desktop.raucb` para uma partição FAT32. Na sessão root, rode `melkor-finalizar MELKOR_APPS` se esse for o rótulo da partição. Para usar uma partição FAT32 do Ventoy rotulada `Ventoy`, rode `melkor-finalizar Ventoy`.
+Para instalar pelo pendrive, copie o arquivo local assinado `melkor-desktop.raucb` para uma partição FAT32. Na sessão root, rode `melkor-finalizar <rótulo>` com o rótulo da partição FAT32 que contém o bundle, por exemplo `melkor-finalizar Ventoy`.
 
 Aguarde o RAUC concluir com sucesso e reinicie. O RAUC grava o desktop no slot inativo e preserva o volume com os dados, as senhas e a configuração do Wi-Fi. No próximo boot, o login gráfico abre Umbriel e Noctalia. O bundle inclui Alacritty, Nushell, Firefox ESR, Brave Origin e Blanc.
 
@@ -73,7 +73,7 @@ A validação da instalação inclui reconexão, comportamento com o relógio in
 
 ### Compatibilidade a demonstrar
 
-O catálogo atual foi validado com executáveis estáticos x86-64. Os navegadores exigem empacotamento de binários e dependências privadas ou builds compatíveis com a base musl. A receita de Firefox do Alpine dá um ponto de partida para validar as dependências em musl. O Brave Origin distribui pacotes Linux para as famílias Debian e RPM, e o Blanc distribui AppImages com Electron. Cada receita deve preservar o sandbox suportado pelo navegador, abrir uma página em Wayland e validar downloads, áudio e arquivos locais antes de entrar no perfil de fábrica. [Receita do Firefox no Alpine](https://github.com/alpinelinux/aports/blob/master/community/firefox/APKBUILD) · [Brave Origin para Linux](https://brave.com/origin/linux/) · [Blanc e sandbox no Linux](https://github.com/bnfy/blanc)
+Os três navegadores entram como camadas próprias: Firefox ESR e Alacritty na base Alpine, e Brave Origin e Blanc com as dependências glibc privadas da base Debian. Cada camada precisa manter o sandbox do navegador e validar Wayland, downloads e áudio antes de entrar no perfil de fábrica. O catálogo de aplicativos do perfil usa executáveis estáticos x86-64. [Receita do Firefox no Alpine](https://github.com/alpinelinux/aports/blob/master/community/firefox/APKBUILD) · [Brave Origin para Linux](https://brave.com/origin/linux/) · [Blanc e sandbox no Linux](https://github.com/bnfy/blanc)
 
 O notebook de referência é o **HP ProBook x360 435 G7 (18Z98LA)**. O `lsusb` na unidade do William confirmou o leitor Synaptics `06cb:00df`, listado pelo libfprint. A validação biométrica inclui cadastro, desbloqueio, alternativa por senha e retorno da suspensão. [Suporte HP](https://support.hp.com/us-en/product/product-specs/hp-probook-x360-435-g7-notebook-pc/32611820) · [IDs suportados pelo libfprint](https://fprint.freedesktop.org/supported-devices.html)
 

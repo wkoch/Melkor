@@ -13,6 +13,10 @@ O repositório do Melkor define quais fontes originais usar, como compilá-las e
 
 A atualização do core parte de um diretório de compilação limpo. Um cache de fontes verificadas pode evitar novos downloads. Fixar entradas permite investigar divergências; a reprodução byte a byte requer duas construções independentes e comparação dos artefatos antes da assinatura.
 
+O build das candidatas usa Nix e o Nixpkgs fixado em `nix/flake.lock`. O flake descreve as ferramentas executadas no host. Buildroot continua gerando o kernel e as imagens com as suas receitas, patches e hashes. A ISO é montada a partir do PC Core testado, e a assinatura dos bundles ocorre fora do repositório, na máquina de assinatura. A CI compara o manifesto de hashes do PC Core entre dois builds sem compartilhamento de objetos do compilador.
+
+O GitHub Actions constrói as candidatas do PC em saídas independentes. O instalador recebe o PC Core do mesmo commit e verifica seus hashes antes de montar a ISO. Os jobs guardam as ISOs e o SquashFS do Desktop após os testes de VM. A aprovação e a assinatura usam os artefatos desse commit na máquina de assinatura. As camadas prontas do Desktop podem ser reutilizadas quando as entradas fixadas coincidem e passam novamente pela validação da imagem candidata.
+
 ## Atualizar, instalar e voltar
 
 1. **Core.** O slot ativo contém uma geração montada somente para leitura. O atualizador valida a autenticidade e a compatibilidade da imagem antes de ativar o outro slot. Kernel, initramfs, módulos e rootfs precisam permanecer associados à mesma geração.
@@ -117,6 +121,8 @@ O PC entrega Nushell 0.117.0 pelo binário estático musl do upstream com hash f
 
 A camada de sessão compila Umbriel no commit `c634d946` e Noctalia 5.6.0 com o SDK Alpine fixado. Luciole é o gerenciador de arquivos padrão, acessível pelo lançador e por `Super+E`. Umbriel fornece o ambiente Wayland para a ativação dos serviços D-Bus do Luciole. O compositor usa seatd, Xwayland desativado e layout de teclado brasileiro. A montagem de `/dev/shm` no PC permite que o compositor publique o formato de buffers Wayland. Weston permanece disponível na imagem. [Empacotamento de Umbriel](https://github.com/noctalia-dev/umbriel/blob/main/PACKAGING.md) · [Noctalia 5.6.0](https://github.com/noctalia-dev/noctalia/releases/tag/v5.6.0)
 
+O piloto do Firefox reaproveita o runtime Alpine em um SquashFS distribuído à parte. O usuário confere o SHA-256 por uma execução revisada da CI. O CLI copia e valida o artefato, extrai em área privada, testa o browser sem rede e só então ativa uma geração do perfil. Bubblewrap abre os arquivos da camada somente para leitura durante a execução. O SHA-256 no manifesto identifica os arquivos retidos para retorno. O retorno do perfil e o retorno do core continuam sendo operações independentes. Para associar perfis às gerações do core, ainda é necessário validar a atualização e o retorno A/B entre duas versões do sistema, com a camada e os dados persistentes do Firefox.
+
 A camada Alpine também fixa PipeWire 1.6.8 e WirePlumber 0.5.15. Os processos de áudio acompanham a sessão do usuário comum e usam ALSA pelas permissões do grupo `audio`. Os navegadores acessam o socket Unix do servidor Pulse da sessão. O servidor bloqueia a criação de fluxos de captura e o carregamento de módulos pelo protocolo. O Firefox usa a biblioteca cliente Pulse da camada Alpine e os navegadores Chromium usam a da camada Debian. [Protocolo Pulse do PipeWire](https://docs.pipewire.org/page_module_protocol_pulse.html)
 
 LLVM/Clang é a escolha padrão para builds C/C++. A receita pode selecionar Zig para facilitar a compilação cruzada com musl ou por um ganho demonstrado. Ao comparar compiladores, manter versão do programa, alvo de CPU e otimizações equivalentes. Medir tempo de build separadamente de tempo de abertura, memória e duração de uma tarefa representativa.
@@ -130,6 +136,12 @@ Preferir linkagem estática para ferramentas de console e resgate, quando os rec
 O primeiro fluxo do M3 usa o CLI estático escrito em Go e uma receita de Cargo para o Nushell. Go e Podman são ferramentas do host. A imagem OCI fixada fornece a toolchain descartável. O catálogo inicial ativa executáveis ELF x86-64 estáticos no perfil. A receita enumera os arquivos e os comandos de validação. O CLI serializa as alterações do perfil, retém o manifesto de cada geração e só muda o link ativo após validar a candidata inteira.
 
 O catálogo compartilhado vive em outro repositório. A máquina sincroniza uma tag assinada com Git e OpenSSH e usa seu conteúdo local para resolução. A ativação do catálogo é atômica e independente da troca de geração dos aplicativos. A IA pode produzir e testar uma proposta local. Após a confirmação do usuário, a receita aceita pode ser publicada em um PR. O cliente de publicação usa Git e GitHub CLI para enviar apenas o JSON da receita. [Repositório de receitas](../catalogo/README.md)
+
+### Perfil Nix no PC
+
+A imagem PC gerada com Nix inclui a árvore de dependências do `pkgs.nix` e os dados de registro do store, derivados de Nixpkgs. Esse runtime inclui glibc para o gerenciador e suas dependências privadas. O core e a sessão de fábrica continuam usando os binários musl selecionados na receita atual. Em boot, um serviço opcional do dinit monta `/persist/nix` em `/nix`, prepara os objetos a partir da imagem assinada, registra o runtime e inicia `nix-daemon`. O store pertence a root, a compilação usa contas dedicadas no sandbox do Nix e objetos de caches externos requerem assinaturas confiáveis. [Nixpkgs](https://github.com/NixOS/nixpkgs/tree/f1e5c356f35d07e7b71a6b5e6c9338e0b029e0c0) · [Configuração do Nix](https://nix.dev/manual/nix/latest/command-ref/conf-file.html)
+
+O CLI usa um perfil Nix por usuário para o catálogo fixado pela imagem. O Firefox do catálogo usa o resolvedor do sistema, assim como o Firefox de fábrica. Receitas nativas e importações já instaladas continuam nas gerações do perfil nativo. A troca de slot reaproveita o store e seus perfis. O login, Umbriel, Noctalia, Greeter, Luciole e o console usam os arquivos da imagem ativa quando o serviço Nix falha. Ao mudar a versão do runtime, teste o daemon antigo depois de o novo abrir a base persistente, inclusive depois de rollback do core.
 
 ### Aplicativos distribuídos em DEB ou RPM
 
